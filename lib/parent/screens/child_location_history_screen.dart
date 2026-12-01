@@ -375,8 +375,6 @@ class _ChildLocationHistoryScreenState
     final dateKey = _formatDateKey(_selectedDate);
     final now = DateTime.now();
     final isToday = _formatDateKey(now) == dateKey;
-    final isYesterday =
-        _formatDateKey(now.subtract(const Duration(days: 1))) == dateKey;
 
     final _TrackPoint? highlightedPoint = _selectedPointId == null
         ? null
@@ -393,6 +391,8 @@ class _ChildLocationHistoryScreenState
           children: [
             Text(
               'Маршрут: ${widget.childName}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
             ),
             Text(
@@ -418,339 +418,292 @@ class _ChildLocationHistoryScreenState
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
               children: [
-                ChoiceChip(
-                  label: const Text('Сегодня'),
-                  selected: isToday,
-                  onSelected: (_) => _selectDate(DateTime.now()),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('Вчера'),
-                  selected: isYesterday,
-                  onSelected: (_) => _selectDate(
-                    DateTime.now().subtract(const Duration(days: 1)),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                ActionChip(
-                  avatar: const Icon(Icons.date_range_rounded, size: 16),
-                  label: Text(
-                    (!isToday && !isYesterday)
-                        ? _formatDateHuman(_selectedDate)
-                        : 'Другой день',
-                  ),
-                  onPressed: _pickCustomDate,
-                ),
-              ],
-            ),
-          ),
-
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : Column(
+                Expanded(
+                  flex: 6,
+                  child: Stack(
                     children: [
-                      Expanded(
-                        flex: 6,
-                        child: Stack(
-                          children: [
-                            FlutterMap(
-                              mapController: _mapController,
-                              options: MapOptions(
-                                initialCenter: _cleanPoints.isNotEmpty
-                                    ? _cleanPoints.last.position
-                                    : const LatLng(56.8389, 60.6057),
-                                initialZoom: 15.0,
-                                onMapReady: () {
-                                  _isMapReady = true;
-                                  _fitRouteToCamera();
-                                },
-                              ),
-                              children: [
-                                TileLayer(
-                                  urlTemplate: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-                                  subdomains: const ['a', 'b', 'c', 'd'],
-                                  userAgentPackageName: 'com.familypulse.app',
-                                  fallbackUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                                  errorTileCallback: (tile, error, stackTrace) {
-                                    AppLogService.error(
-                                      'MAP_TILE',
-                                      'z=${tile.coordinates.z} x=${tile.coordinates.x} y=${tile.coordinates.y}: $error',
-                                      stackTrace,
-                                    );
-                                  },
-                                ),
-                                CircleLayer(
-                                  circles: widget.geofences
-                                      .map(
-                                        (z) => CircleMarker(
-                                          point: z.center,
-                                          radius: z.radiusMeters,
-                                          useRadiusInMeter: true,
-                                          color: Colors.indigo.withValues(
-                                            alpha: 0.1,
-                                          ),
-                                          borderColor: Colors.indigo.withValues(
-                                            alpha: 0.4,
-                                          ),
-                                          borderStrokeWidth: 1.5,
-                                        ),
-                                      )
-                                      .toList(),
-                                ),
-
-                                if (_polylinePoints.length >= 2)
-                                  PolylineLayer(
-                                    polylines: [
-                                      Polyline(
-                                        points: _polylinePoints,
-                                        strokeWidth: 5.0,
-                                        color: Colors.blue.shade700,
-                                        borderStrokeWidth: 2.0,
-                                        borderColor: Colors.white,
-                                      ),
-                                    ],
-                                  ),
-
-                                MarkerLayer(
-                                  markers: [
-                                    ...widget.geofences.map(
-                                      (z) => Marker(
-                                        point: z.center,
-                                        width: 84,
-                                        height: 52,
-                                        alignment: Alignment.topCenter,
-                                        child: GeofenceMapMarker(
-                                          title: z.title,
-                                          iconType: z.iconType,
-                                        ),
-                                      ),
+                      FlutterMap(
+                        mapController: _mapController,
+                        options: MapOptions(
+                          initialCenter: _cleanPoints.isNotEmpty
+                              ? _cleanPoints.last.position
+                              : const LatLng(56.8389, 60.6057),
+                          initialZoom: 15.0,
+                          onMapReady: () {
+                            _isMapReady = true;
+                            _fitRouteToCamera();
+                          },
+                        ),
+                        children: [
+                          TileLayer(
+                            urlTemplate:
+                                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                            userAgentPackageName: 'ru.familypulse.app',
+                            errorTileCallback: (tile, error, stackTrace) {
+                              AppLogService.error(
+                                'MAP_TILE',
+                                'z=${tile.coordinates.z} x=${tile.coordinates.x} y=${tile.coordinates.y}: $error',
+                                stackTrace,
+                              );
+                            },
+                          ),
+                          CircleLayer(
+                            circles: widget.geofences
+                                .map(
+                                  (z) => CircleMarker(
+                                    point: z.center,
+                                    radius: z.radiusMeters,
+                                    useRadiusInMeter: true,
+                                    color: Colors.indigo.withValues(
+                                      alpha: 0.1,
                                     ),
-                                    if (_cleanPoints.isNotEmpty)
-                                      Marker(
-                                        point: _cleanPoints.first.position,
-                                        width: 34,
-                                        height: 34,
-                                        child: _buildPinBadge(
-                                          color: Colors.green,
-                                          icon: Icons.play_arrow_rounded,
-                                        ),
-                                      ),
-                                    if (_cleanPoints.length >= 2)
-                                      Marker(
-                                        point: _cleanPoints.last.position,
-                                        width: 36,
-                                        height: 36,
-                                        child: _buildPinBadge(
-                                          color: Colors.redAccent,
-                                          icon: Icons.flag_rounded,
-                                        ),
-                                      ),
-                                    if (highlightedPoint != null)
-                                      Marker(
-                                        point: highlightedPoint.position,
-                                        width: 44,
-                                        height: 44,
-                                        child: Container(
-                                          decoration: BoxDecoration(
-                                            color: Colors.amber.shade700,
-                                            shape: BoxShape.circle,
-                                            border: Border.all(
-                                              color: Colors.white,
-                                              width: 3,
-                                            ),
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: Colors.black.withValues(
-                                                  alpha: 0.3,
-                                                ),
-                                                blurRadius: 6,
-                                              ),
-                                            ],
-                                          ),
-                                          child: const Icon(
-                                            Icons.person_pin_circle,
-                                            color: Colors.white,
-                                            size: 24,
-                                          ),
-                                        ),
-                                      ),
-                                  ],
+                                    borderColor: Colors.indigo.withValues(
+                                      alpha: 0.4,
+                                    ),
+                                    borderStrokeWidth: 1.5,
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                          if (_polylinePoints.length >= 2)
+                            PolylineLayer(
+                              polylines: [
+                                Polyline(
+                                  points: _polylinePoints,
+                                  strokeWidth: 5.0,
+                                  color: Colors.blue.shade700,
+                                  borderStrokeWidth: 2.0,
+                                  borderColor: Colors.white,
                                 ),
                               ],
                             ),
-
-                            if (_cleanPoints.isNotEmpty)
-                              Positioned(
-                                top: 12,
-                                left: 12,
-                                right: 12,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 10,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.94),
-                                    borderRadius: BorderRadius.circular(14),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(
-                                          alpha: 0.08,
-                                        ),
-                                        blurRadius: 8,
-                                      ),
-                                    ],
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceAround,
-                                    children: [
-                                      _buildSummaryStat(
-                                        label: 'Пройдено',
-                                        value:
-                                            '${_totalDistanceKm.toStringAsFixed(1)} км',
-                                      ),
-                                      _buildSummaryStat(
-                                        label: 'Начало',
-                                        value: _formatTime(
-                                          _cleanPoints.first.startTime,
-                                        ),
-                                      ),
-                                      _buildSummaryStat(
-                                        label: 'Крайняя точка',
-                                        value: _formatTime(
-                                          _cleanPoints.last.endTime,
-                                        ),
-                                      ),
-                                    ],
+                          MarkerLayer(
+                            markers: [
+                              ...widget.geofences.map(
+                                (z) => Marker(
+                                  point: z.center,
+                                  width: 84,
+                                  height: 52,
+                                  alignment: Alignment.topCenter,
+                                  child: GeofenceMapMarker(
+                                    title: z.title,
+                                    iconType: z.iconType,
                                   ),
                                 ),
                               ),
-                          ],
-                        ),
-                      ),
-
-                      Expanded(
-                        flex: 4,
-                        child: Container(
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.vertical(
-                              top: Radius.circular(20),
-                            ),
-                          ),
-                          child: _cleanPoints.isEmpty
-                              ? Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(24.0),
-                                    child: Text(
-                                      'За ${_formatDateHuman(_selectedDate).toLowerCase()} записей маршрута нет',
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        color: Colors.black54,
-                                        fontSize: 14,
+                              if (_cleanPoints.isNotEmpty)
+                                Marker(
+                                  point: _cleanPoints.first.position,
+                                  width: 34,
+                                  height: 34,
+                                  child: _buildPinBadge(
+                                    color: Colors.green,
+                                    icon: Icons.play_arrow_rounded,
+                                  ),
+                                ),
+                              if (_cleanPoints.length >= 2)
+                                Marker(
+                                  point: _cleanPoints.last.position,
+                                  width: 36,
+                                  height: 36,
+                                  child: _buildPinBadge(
+                                    color: Colors.redAccent,
+                                    icon: Icons.flag_rounded,
+                                  ),
+                                ),
+                              if (highlightedPoint != null)
+                                Marker(
+                                  point: highlightedPoint.position,
+                                  width: 44,
+                                  height: 44,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: Colors.amber.shade700,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Colors.white,
+                                        width: 3,
                                       ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: 0.3,
+                                          ),
+                                          blurRadius: 6,
+                                        ),
+                                      ],
+                                    ),
+                                    child: const Icon(
+                                      Icons.person_pin_circle,
+                                      color: Colors.white,
+                                      size: 24,
                                     ),
                                   ),
-                                )
-                              : ListView.separated(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    12,
-                                    16,
-                                    20,
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      if (_cleanPoints.isNotEmpty)
+                        Positioned(
+                          top: 12,
+                          left: 12,
+                          right: 12,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.94),
+                              borderRadius: BorderRadius.circular(14),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(
+                                    alpha: 0.08,
                                   ),
-                                  itemCount: _cleanPoints.length,
-                                  separatorBuilder: (_, _) =>
-                                      const Divider(height: 1),
-                                  itemBuilder: (context, index) {
-                                    final point =
-                                        _cleanPoints[_cleanPoints.length -
-                                            1 -
-                                            index];
-                                    final isSelected =
-                                        point.id == _selectedPointId;
-                                    final zoneTitle = point.geofenceTitle;
+                                  blurRadius: 8,
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceAround,
+                              children: [
+                                _buildSummaryStat(
+                                  label: 'Пройдено',
+                                  value:
+                                      '${_totalDistanceKm.toStringAsFixed(1)} км',
+                                ),
+                                _buildSummaryStat(
+                                  label: 'Начало',
+                                  value: _formatTime(
+                                    _cleanPoints.first.startTime,
+                                  ),
+                                ),
+                                _buildSummaryStat(
+                                  label: 'Крайняя точка',
+                                  value: _formatTime(
+                                    _cleanPoints.last.endTime,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  flex: 4,
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(20),
+                      ),
+                    ),
+                    child: _cleanPoints.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24.0),
+                              child: Text(
+                                'За ${_formatDateHuman(_selectedDate).toLowerCase()} записей маршрута нет',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.black54,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(
+                              16,
+                              12,
+                              16,
+                              20,
+                            ),
+                            itemCount: _cleanPoints.length,
+                            separatorBuilder: (_, _) =>
+                                const Divider(height: 1),
+                            itemBuilder: (context, index) {
+                              final point =
+                                  _cleanPoints[_cleanPoints.length - 1 - index];
+                              final isSelected = point.id == _selectedPointId;
+                              final zoneTitle = point.geofenceTitle;
 
-                                    final stayMins = point.stayDurationMinutes;
-                                    final stayText = _formatStayDuration(
-                                      stayMins,
-                                    );
-                                    final timeRange = stayMins >= 2
-                                        ? '${_formatTime(point.startTime)} – ${_formatTime(point.endTime)}${stayText.isNotEmpty ? ' ($stayText)' : ''}'
-                                        : _formatTime(point.startTime);
+                              final stayMins = point.stayDurationMinutes;
+                              final stayText = _formatStayDuration(stayMins);
+                              final timeRange = stayMins >= 2
+                                  ? '${_formatTime(point.startTime)} – ${_formatTime(point.endTime)}${stayText.isNotEmpty ? ' ($stayText)' : ''}'
+                                  : _formatTime(point.startTime);
 
-                                    return ListTile(
-                                      selected: isSelected,
-                                      selectedTileColor: Colors.blue.withValues(
-                                        alpha: 0.08,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      leading: CircleAvatar(
-                                        radius: 18,
-                                        backgroundColor: zoneTitle != null
-                                            ? Colors.teal.shade50
-                                            : Colors.blue.shade50,
-                                        child: Icon(
-                                          zoneTitle != null
-                                              ? Icons.place_rounded
-                                              : (stayMins >= 5
-                                                    ? Icons.pause_circle_filled
-                                                    : Icons
-                                                          .my_location_rounded),
-                                          size: 18,
-                                          color: zoneTitle != null
-                                              ? Colors.teal
-                                              : Colors.blue.shade700,
-                                        ),
-                                      ),
-                                      title: Text(
-                                        zoneTitle ??
-                                            (stayMins >= 5
-                                                ? 'Стоянка • ${point.position.latitude.toStringAsFixed(4)}, ${point.position.longitude.toStringAsFixed(4)}'
-                                                : '${point.position.latitude.toStringAsFixed(5)}, ${point.position.longitude.toStringAsFixed(5)}'),
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                      subtitle: Text(
-                                        '$timeRange • Заряд ${point.batteryLevel}%${point.speedKmh > 3 ? ' • ${point.speedKmh.toStringAsFixed(0)} км/ч' : ''}',
-                                        style: const TextStyle(fontSize: 12),
-                                      ),
-                                      trailing: const Icon(
-                                        Icons.chevron_right_rounded,
-                                        color: Colors.black38,
-                                      ),
-                                      onTap: () {
-                                        setState(() {
-                                          _selectedPointId = point.id;
-                                        });
-                                        _mapController.move(
-                                          point.position,
-                                          16.5,
-                                        );
-                                      },
+                              return Material(
+                                type: MaterialType.transparency,
+                                child: ListTile(
+                                  selected: isSelected,
+                                  selectedTileColor: Colors.blue.withValues(
+                                    alpha: 0.08,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  leading: CircleAvatar(
+                                    radius: 18,
+                                    backgroundColor: zoneTitle != null
+                                        ? Colors.teal.shade50
+                                        : Colors.blue.shade50,
+                                    child: Icon(
+                                      zoneTitle != null
+                                          ? Icons.place_rounded
+                                          : (stayMins >= 5
+                                                ? Icons.pause_circle_filled
+                                                : Icons.my_location_rounded),
+                                      size: 18,
+                                      color: zoneTitle != null
+                                          ? Colors.teal
+                                          : Colors.blue.shade700,
+                                    ),
+                                  ),
+                                  title: Text(
+                                    zoneTitle ??
+                                        (stayMins >= 5
+                                            ? 'Стоянка • ${point.position.latitude.toStringAsFixed(4)}, ${point.position.longitude.toStringAsFixed(4)}'
+                                            : '${point.position.latitude.toStringAsFixed(5)}, ${point.position.longitude.toStringAsFixed(5)}'),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    '$timeRange • Заряд ${point.batteryLevel}%${point.speedKmh > 3 ? ' • ${point.speedKmh.toStringAsFixed(0)} км/ч' : ''}',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                  trailing: const Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: Colors.black38,
+                                  ),
+                                  onTap: () {
+                                    setState(() {
+                                      _selectedPointId = point.id;
+                                    });
+                                    _mapController.move(
+                                      point.position,
+                                      16.5,
                                     );
                                   },
                                 ),
-                        ),
-                      ),
-                    ],
+                              );
+                            },
+                          ),
                   ),
-          ),
-        ],
-      ),
+                ),
+              ],
+            ),
     );
   }
 

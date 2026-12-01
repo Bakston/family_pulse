@@ -117,36 +117,45 @@ class _ProfileEditorCardState extends State<ProfileEditorCard> {
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.photo_library, color: Colors.blue),
-                title: const Text('Выбрать из галереи'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _pickAvatar(ImageSource.gallery);
-                },
-              ),
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.camera_alt, color: Colors.green),
-                title: const Text('Сделать фото'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _pickAvatar(ImageSource.camera);
-                },
-              ),
-              if (widget.avatarHash.isNotEmpty)
-                ListTile(
+              Material(
+                type: MaterialType.transparency,
+                child: ListTile(
                   dense: true,
-                  leading: const Icon(Icons.delete_outline, color: Colors.red),
-                  title: const Text(
-                    'Удалить фото',
-                    style: TextStyle(color: Colors.red),
-                  ),
+                  leading: const Icon(Icons.photo_library, color: Colors.blue),
+                  title: const Text('Выбрать из галереи'),
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    widget.onAvatarChanged('');
+                    _pickAvatar(ImageSource.gallery);
                   },
+                ),
+              ),
+              Material(
+                type: MaterialType.transparency,
+                child: ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.camera_alt, color: Colors.green),
+                  title: const Text('Сделать фото'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _pickAvatar(ImageSource.camera);
+                  },
+                ),
+              ),
+              if (widget.avatarHash.isNotEmpty)
+                Material(
+                  type: MaterialType.transparency,
+                  child: ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.delete_outline, color: Colors.red),
+                    title: const Text(
+                      'Удалить фото',
+                      style: TextStyle(color: Colors.red),
+                    ),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      widget.onAvatarChanged('');
+                    },
+                  ),
                 ),
             ],
           ),
@@ -221,16 +230,19 @@ class _ProfileEditorCardState extends State<ProfileEditorCard> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: widget.availableRoles.map((roleOption) {
-            return ListTile(
-              dense: true,
-              title: Text(roleOption),
-              trailing: widget.role == roleOption
-                  ? Icon(Icons.check, color: widget.accentColor)
-                  : null,
-              onTap: () {
-                widget.onRoleChanged(roleOption);
-                Navigator.pop(dialogContext);
-              },
+            return Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                dense: true,
+                title: Text(roleOption),
+                trailing: widget.role == roleOption
+                    ? Icon(Icons.check, color: widget.accentColor)
+                    : null,
+                onTap: () {
+                  widget.onRoleChanged(roleOption);
+                  Navigator.pop(dialogContext);
+                },
+              ),
             );
           }).toList(),
         ),

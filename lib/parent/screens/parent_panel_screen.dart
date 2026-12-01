@@ -1,20 +1,10 @@
 import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:firebase_database/firebase_database.dart';
-import 'package:package_info_plus/package_info_plus.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-import '../../features/auth/initial_session_wrapper.dart';
-import '../../features/chat/family_chat_screen.dart';
-import 'generate_parent_qr_screen.dart';
-import 'scan_second_parent_screen.dart';
-import 'add_child_screen.dart';
-import 'child_detail_screen.dart';
-import 'child_qr_display_screen.dart';
-import 'parent_profile_screen.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/services/app_log_service.dart';
@@ -22,40 +12,19 @@ import '../../core/services/chat_notification_service.dart';
 import '../../core/services/family_chat_service.dart';
 import '../../core/services/github_update_service.dart';
 import '../../core/services/parent_security_service.dart';
+import '../../features/auth/initial_session_wrapper.dart';
+import '../../features/chat/family_chat_screen.dart';
 import '../../features/widgets/app_version_widget.dart';
-import '../../features/widgets/user_avatar_widget.dart';
-
-// Глобальные дизайн-константы в стиле стекломорфизма
-const Color parentGlassPanel = Color(0x33FFFFFF);
-const Color parentTextPrimary = Colors.white;
-
-class _ProtectionCriterion {
-  final String title;
-  final String subtitle;
-  final int earnedPoints;
-  final int maxPoints;
-  final bool isCompleted;
-
-  const _ProtectionCriterion({
-    required this.title,
-    required this.subtitle,
-    required this.earnedPoints,
-    required this.maxPoints,
-    required this.isCompleted,
-  });
-}
-
-class _FamilyProtectionReport {
-  final int percent;
-  final String summary;
-  final List<_ProtectionCriterion> criteria;
-
-  const _FamilyProtectionReport({
-    required this.percent,
-    required this.summary,
-    required this.criteria,
-  });
-}
+import '../../features/widgets/family_chat_card.dart';
+import '../../features/widgets/family_members_card.dart';
+import '../../features/widgets/family_protection_card.dart';
+import '../../features/widgets/parent_info_sheets.dart';
+import 'add_child_screen.dart';
+import 'child_detail_screen.dart';
+import 'child_qr_display_screen.dart';
+import 'generate_parent_qr_screen.dart';
+import 'parent_profile_screen.dart';
+import 'scan_second_parent_screen.dart';
 
 class ParentPanelScreen extends StatefulWidget {
   const ParentPanelScreen({super.key});
@@ -74,9 +43,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
   bool _notificationsDisabledWarning = false;
   bool _didRunSilentUpdateCheck = false;
 
-  late Timer _clockTimer;
   Timer? _presenceTimer;
-  DateTime _now = DateTime.now();
 
   @override
   void initState() {
@@ -84,13 +51,6 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
     WidgetsBinding.instance.addObserver(this);
     _hideBottomNavigationBar();
     _loadLocalProfile();
-    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) {
-        setState(() {
-          _now = DateTime.now();
-        });
-      }
-    });
     _presenceTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       _updateMyPresence(isOnline: true);
     });
@@ -99,7 +59,6 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _clockTimer.cancel();
     _presenceTimer?.cancel();
     super.dispose();
   }
@@ -222,43 +181,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
     return (nowMs - lastActivity) <= 5 * 60 * 1000;
   }
 
-  String _formatTime(DateTime dt) {
-    final h = dt.hour.toString().padLeft(2, '0');
-    final m = dt.minute.toString().padLeft(2, '0');
-    final s = dt.second.toString().padLeft(2, '0');
-    return '$h:$m:$s';
-  }
-
-  String _formatRussianDate(DateTime dt) {
-    const weekdays = [
-      'Понедельник',
-      'Вторник',
-      'Среда',
-      'Четверг',
-      'Пятница',
-      'Суббота',
-      'Воскресенье',
-    ];
-    const months = [
-      'января',
-      'февраля',
-      'марта',
-      'апреля',
-      'мая',
-      'июня',
-      'июля',
-      'августа',
-      'сентября',
-      'октября',
-      'ноября',
-      'декабря',
-    ];
-    final weekday = weekdays[dt.weekday - 1];
-    final month = months[dt.month - 1];
-    return '$weekday, ${dt.day} $month ${dt.year}';
-  }
-
-  _FamilyProtectionReport _evaluateFamilyProtection({
+  FamilyProtectionReport _evaluateFamilyProtection({
     required List<MapEntry<String, Map<dynamic, dynamic>>> familyChildren,
     required bool hasSecondParent,
   }) {
@@ -348,18 +271,18 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
       summary = 'Нажмите для просмотра рекомендаций';
     }
 
-    return _FamilyProtectionReport(
+    return FamilyProtectionReport(
       percent: totalPercent,
       summary: summary,
       criteria: [
-        _ProtectionCriterion(
+        FamilyProtectionCriterion(
           title: 'Привязка устройств детей',
           subtitle: linkSub,
           earnedPoints: linkPoints,
           maxPoints: 30,
           isCompleted: linkPoints == 30,
         ),
-        _ProtectionCriterion(
+        FamilyProtectionCriterion(
           title: 'Активная геолокация GPS',
           subtitle: hasFreshGps
               ? 'Координаты обновляются в реальном времени'
@@ -368,7 +291,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
           maxPoints: 25,
           isCompleted: hasFreshGps,
         ),
-        _ProtectionCriterion(
+        FamilyProtectionCriterion(
           title: 'Контроль приложений и времени',
           subtitle: hasAppControl
               ? 'Список приложений и статистика синхронизированы'
@@ -377,7 +300,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
           maxPoints: 20,
           isCompleted: hasAppControl,
         ),
-        _ProtectionCriterion(
+        FamilyProtectionCriterion(
           title: 'Безопасные геозоны',
           subtitle: hasGeofences
               ? 'Важные точки (Дом/Школа) настроены'
@@ -386,7 +309,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
           maxPoints: 15,
           isCompleted: hasGeofences,
         ),
-        _ProtectionCriterion(
+        FamilyProtectionCriterion(
           title: 'Заряд батареи и второй родитель',
           subtitle:
               'Батарея > 20%: ${allBatteriesOk ? 'да' : 'низкий заряд'} • Второй родитель: ${hasSecondParent ? 'подключён' : 'нет'}',
@@ -398,416 +321,8 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
     );
   }
 
-  void _showProtectionDetailsSheet(_FamilyProtectionReport report) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Защита семьи',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    '${report.percent}%',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: report.percent >= 80
-                          ? Colors.green.shade700
-                          : Colors.orange.shade800,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Показатель рассчитывается автоматически по состоянию привязанных устройств:',
-                style: TextStyle(fontSize: 12, color: Colors.black54),
-              ),
-              const Divider(height: 20),
-              ...report.criteria.map(
-                (c) => Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        c.isCompleted
-                            ? Icons.check_circle_rounded
-                            : Icons.radio_button_unchecked_rounded,
-                        color: c.isCompleted ? Colors.green : Colors.orange,
-                        size: 22,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              c.title,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
-                              ),
-                            ),
-                            Text(
-                              c.subtitle,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Colors.black54,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Text(
-                        '${c.earnedPoints}/${c.maxPoints}%',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          color:
-                              c.isCompleted ? Colors.green.shade700 : Colors.grey,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showPrivacyPolicySheet() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => DraggableScrollableSheet(
-        initialChildSize: 0.72,
-        minChildSize: 0.45,
-        maxChildSize: 0.92,
-        expand: false,
-        builder: (context, scrollController) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              const Row(
-                children: [
-                  Icon(Icons.privacy_tip_rounded, color: Colors.teal),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Политика конфиденциальности',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const Divider(height: 20),
-              Expanded(
-                child: ListView(
-                  controller: scrollController,
-                  children: const [
-                    Text(
-                      '1. Какие данные обрабатывает FamilyPulse',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Приложение обрабатывает только данные, необходимые для семейной безопасности и родительского контроля: координаты устройства ребёнка (включая фоновый режим), список установленных приложений и время их использования, уровень заряда батареи, а также имена, роли и аватары членов семьи.',
-                      style: TextStyle(fontSize: 13, color: Colors.black87, height: 1.4),
-                    ),
-                    SizedBox(height: 14),
-                    Text(
-                      '2. Доступ и защита информации',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Все данные привязаны исключительно к вашей семейной группе и передаются по защищённому протоколу. Информация не передаётся третьим лицам и не используется в рекламных целях.',
-                      style: TextStyle(fontSize: 13, color: Colors.black87, height: 1.4),
-                    ),
-                    SizedBox(height: 14),
-                    Text(
-                      '3. Удаление данных и управление',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'История маршрутов автоматически очищается через 14 дней. Родитель может в любой момент отвязать устройство ребёнка или удалить данные профиля в настройках.',
-                      style: TextStyle(fontSize: 13, color: Colors.black87, height: 1.4),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showAboutAppSheet() async {
-    String versionText = '—';
-    try {
-      final info = await PackageInfo.fromPlatform();
-      versionText = '${info.version} (сборка ${info.buildNumber})';
-    } catch (_) {}
-
-    if (!mounted) return;
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.indigo.shade50,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(
-                      Icons.shield_moon_rounded,
-                      color: Colors.indigo.shade700,
-                      size: 28,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'FamilyPulse',
-                        style: TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        'Версия: $versionText',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: Colors.black54,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Семейный лаунчер, геолокация, контроль экранного времени и система мотивации для детей и родителей.',
-                style: TextStyle(fontSize: 13.5, color: Colors.black87, height: 1.4),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.system_update_rounded, size: 18),
-                  label: const Text('Проверить обновления на GitHub'),
-                  onPressed: () {
-                    Navigator.pop(sheetContext);
-                    GithubUpdateService.checkForUpdates(context, silent: false);
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showTariffsSheet() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              const Row(
-                children: [
-                  Icon(Icons.workspace_premium_rounded, color: Colors.amber),
-                  SizedBox(width: 8),
-                  Text(
-                    'Тарифы FamilyPulse',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.green.shade50,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.green.shade300),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Базовый (Активен)',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
-                        Text(
-                          '0 ₽ / мес',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.green.shade800,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      '• Геолокация в реальном времени и геозоны\n'
-                      '• Детский лаунчер и лимиты приложений\n'
-                      '• Задания, баллы, цели и семейный чат',
-                      style: TextStyle(fontSize: 12.5, height: 1.4),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.indigo.shade50,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.indigo.shade200),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Семейный Plus (Скоро)',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
-                        Text(
-                          'В разработке',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 12,
-                            color: Colors.indigo.shade700,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      '• Расширенная история маршрутов до 30 дней\n'
-                      '• Недельные отчёты по экранному времени\n'
-                      '• Эксклюзивные образы для игрового компаньона',
-                      style: TextStyle(fontSize: 12.5, height: 1.4),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _handleScanButtonTap() async {
-    PermissionStatus cameraStatus = await Permission.camera.request();
-
+    final cameraStatus = await Permission.camera.request();
     if (!mounted) return;
 
     if (cameraStatus.isGranted) {
@@ -816,7 +331,28 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
         MaterialPageRoute(builder: (context) => const ScanSecondParentScreen()),
       );
     } else if (cameraStatus.isPermanentlyDenied) {
-      _showSettingsDialog();
+      showDialog(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Требуется доступ к камере'),
+          content: const Text(
+            'Доступ к камере заблокирован в настройках устройства. Пожалуйста, разрешите доступ в настройках приложения для сканирования QR-кода.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Отмена'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                openAppSettings();
+              },
+              child: const Text('Открыть настройки'),
+            ),
+          ],
+        ),
+      );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -824,148 +360,6 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
         ),
       );
     }
-  }
-
-  void _showSettingsDialog() {
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Требуется доступ к камере'),
-        content: const Text(
-          'Доступ к камере заблокирован в настройках устройства. Пожалуйста, разрешите доступ в настройках приложения для сканирования QR-кода.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Отмена'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              openAppSettings();
-            },
-            child: const Text('Открыть настройки'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showAddSecondMemberSheet() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Добавить второго члена семьи',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(60),
-                  backgroundColor: Colors.blue.shade700,
-                  foregroundColor: parentTextPrimary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(30),
-                  ),
-                ),
-                icon: const Icon(Icons.qr_code),
-                label: const Text('ДЛЯ ПОДКЛЮЧЕНИЯ'),
-                onPressed: () {
-                  Navigator.pop(sheetContext);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const GenerateParentQrScreen(),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(60),
-                  backgroundColor: Colors.green.shade700,
-                  foregroundColor: parentTextPrimary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(30),
-                  ),
-                ),
-                icon: const Icon(Icons.qr_code_scanner),
-                label: const Text('ДЛЯ ВСТУПЛЕНИЯ'),
-                onPressed: () {
-                  Navigator.pop(sheetContext);
-                  _handleScanButtonTap();
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showMemberInfoDialog({
-    required String name,
-    required String role,
-    required String birthDate,
-    required String avatarHash,
-    required bool isMe,
-    required bool isOnline,
-  }) {
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-        title: Row(
-          children: [
-            UserAvatarWidget(
-              avatarBase64: avatarHash,
-              radius: 20,
-              fallbackIcon: Icons.person,
-              fallbackBackgroundColor:
-                  isMe ? Colors.blue.shade50 : Colors.green.shade50,
-              fallbackIconColor: isMe ? Colors.blue : Colors.green,
-              borderWidth: 2.5,
-              borderColor: isOnline ? Colors.green : Colors.redAccent,
-            ),
-            const SizedBox(width: 12),
-            Expanded(child: Text('$role $name')),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Статус: ${isMe ? "Ваш профиль (В сети)" : (isOnline ? "В сети" : "Не в сети")}',
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Дата рождения: ${birthDate.isNotEmpty ? birthDate : "Не указана"}',
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Закрыть'),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> _performLogout() async {
@@ -1048,7 +442,8 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
             return StreamBuilder<DatabaseEvent>(
               stream: FirebaseDatabase.instance.ref('children').onValue,
               builder: (context, childrenSnapshot) {
-                List<MapEntry<String, Map<dynamic, dynamic>>> familyChildren = [];
+                final List<MapEntry<String, Map<dynamic, dynamic>>>
+                    familyChildren = [];
 
                 if (childrenSnapshot.hasData &&
                     childrenSnapshot.data!.snapshot.value != null) {
@@ -1060,10 +455,9 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                     final childData = Map<dynamic, dynamic>.from(value);
                     final childParentUid = childData['parentUid'];
 
-                    final bool isFamilyChild =
-                        (childParentUid == _currentUid) ||
-                            (hasSecondParent &&
-                                childParentUid == linkedParentUid);
+                    final bool isFamilyChild = (childParentUid == _currentUid) ||
+                        (hasSecondParent &&
+                            childParentUid == linkedParentUid);
 
                     if (isFamilyChild) {
                       familyChildren.add(MapEntry(key.toString(), childData));
@@ -1075,11 +469,6 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                   familyChildren: familyChildren,
                   hasSecondParent: hasSecondParent,
                 );
-                final Color shieldColor = protectionReport.percent >= 80
-                    ? Colors.green.shade600
-                    : protectionReport.percent >= 50
-                        ? Colors.orange.shade700
-                        : Colors.redAccent;
 
                 final String familyChatId =
                     FamilyChatService.resolveFamilyChatId(
@@ -1121,11 +510,18 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                           if (value == 'logs') {
                             AppLogService.showLogsBottomSheet(context);
                           } else if (value == 'privacy') {
-                            _showPrivacyPolicySheet();
+                            ParentInfoSheets.showPrivacyPolicy(context);
                           } else if (value == 'about') {
-                            _showAboutAppSheet();
+                            await ParentInfoSheets.showAboutApp(
+                              context,
+                              onCheckUpdates: () =>
+                                  GithubUpdateService.checkForUpdates(
+                                context,
+                                silent: false,
+                              ),
+                            );
                           } else if (value == 'tariffs') {
-                            _showTariffsSheet();
+                            ParentInfoSheets.showTariffs(context);
                           } else if (value == 'logout') {
                             _performLogout();
                           }
@@ -1208,64 +604,6 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 20.0),
                       children: [
-                        // БЛОК 1: ПАНЕЛЬ ВРЕМЕНИ И ДАТЫ
-                        Card(
-                          elevation: 4,
-                          color: Colors.white.withValues(alpha: 0.9),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 14.0,
-                              horizontal: 20.0,
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      _formatTime(_now),
-                                      style: const TextStyle(
-                                        fontSize: 36,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.black87,
-                                        letterSpacing: 1.2,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      _formatRussianDate(_now),
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w500,
-                                        color: Colors.black54,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: Colors.blue.shade50,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(
-                                    Icons.access_time_filled,
-                                    size: 28,
-                                    color: Colors.blue.shade700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-
-                        // ПРЕДУПРЕЖДЕНИЕ ОБ ОТКЛЮЧЁННЫХ УВЕДОМЛЕНИЯХ
                         if (_notificationsDisabledWarning) ...[
                           Card(
                             elevation: 4,
@@ -1296,447 +634,74 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                           ),
                           const SizedBox(height: 10),
                         ],
-
-                        // БЛОК 2: ЗАЩИТА СЕМЬИ
-                        InkWell(
-                          borderRadius: BorderRadius.circular(16),
-                          onTap: () =>
-                              _showProtectionDetailsSheet(protectionReport),
-                          child: Card(
-                            elevation: 4,
-                            color: Colors.white.withValues(alpha: 0.9),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(14.0),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      const Text(
-                                        'Защита семьи',
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.black87,
-                                        ),
-                                      ),
-                                      Text(
-                                        '${protectionReport.percent}%',
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
-                                          color: shieldColor,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Row(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.all(10),
-                                        decoration: BoxDecoration(
-                                          color: shieldColor
-                                              .withValues(alpha: 0.12),
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: Icon(
-                                          Icons.shield_rounded,
-                                          size: 28,
-                                          color: shieldColor,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            ClipRRect(
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                              child: LinearProgressIndicator(
-                                                value: protectionReport
-                                                        .percent /
-                                                    100.0,
-                                                minHeight: 8,
-                                                backgroundColor:
-                                                    Colors.grey.shade300,
-                                                valueColor:
-                                                    AlwaysStoppedAnimation<
-                                                        Color>(shieldColor),
-                                              ),
-                                            ),
-                                            const SizedBox(height: 6),
-                                            Row(
-                                              children: [
-                                                Expanded(
-                                                  child: Text(
-                                                    protectionReport.summary,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: const TextStyle(
-                                                      fontSize: 12,
-                                                      color: Colors.black54,
-                                                    ),
-                                                  ),
-                                                ),
-                                                const Icon(
-                                                  Icons.chevron_right_rounded,
-                                                  size: 16,
-                                                  color: Colors.black45,
-                                                ),
-                                              ],
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
+                        FamilyProtectionCard(
+                          report: protectionReport,
+                          onTap: () => ParentInfoSheets.showProtectionDetails(
+                            context,
+                            protectionReport,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        FamilyMembersCard(
+                          currentUid: _currentUid,
+                          myName: myName,
+                          myRole: myRole,
+                          myBirthDate: myBirthDate,
+                          myAvatarHash: myAvatarHash,
+                          linkedParentUid: linkedParentUid,
+                          hasSecondParent: hasSecondParent,
+                          familyChildren: familyChildren,
+                          isParentOnline: _isParentOnline,
+                          isChildOnline: _isChildOnline,
+                          onOpenMyProfile: _openMyProfile,
+                          onMemberTap: (info) =>
+                              ParentInfoSheets.showMemberInfo(context, info),
+                          onLinkedChildTap: (childId, childName) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => ChildDetailScreen(
+                                  childId: childId,
+                                  childName: childName,
+                                ),
                               ),
-                            ),
+                            );
+                          },
+                          onUnlinkedChildTap: (childId, childName) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => ChildQrDisplayScreen(
+                                  childId: childId,
+                                  childName: childName,
+                                ),
+                              ),
+                            );
+                          },
+                          onAddChildTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => const AddChildScreen(),
+                              ),
+                            );
+                          },
+                          onAddSecondParentTap: () =>
+                              ParentInfoSheets.showAddSecondMember(
+                            context,
+                            onGenerateQr: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) =>
+                                      const GenerateParentQrScreen(),
+                                ),
+                              );
+                            },
+                            onScanQr: _handleScanButtonTap,
                           ),
                         ),
                         const SizedBox(height: 10),
-
-                        // БЛОК 3: МОЯ СЕМЬЯ
-                        Card(
-                          elevation: 6,
-                          color: Colors.white.withValues(alpha: 0.92),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(14.0),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Моя семья',
-                                  style: TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black87,
-                                  ),
-                                ),
-                                const Divider(),
-                                if (_currentUid.isEmpty)
-                                  const Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 20),
-                                    child: Center(
-                                      child: CircularProgressIndicator(),
-                                    ),
-                                  )
-                                else ...[
-                                  // 1. Текущий родитель
-                                  ListTile(
-                                    dense: true,
-                                    contentPadding:
-                                        const EdgeInsets.symmetric(horizontal: 4),
-                                    leading: UserAvatarWidget(
-                                      avatarBase64: myAvatarHash,
-                                      radius: 19,
-                                      fallbackIcon: Icons.person,
-                                      fallbackBackgroundColor:
-                                          Colors.blue.shade50,
-                                      fallbackIconColor: Colors.blue,
-                                      borderWidth: 2.5,
-                                      borderColor: Colors.green,
-                                    ),
-                                    title: Text(
-                                      '$myRole $myName (Вы)',
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    subtitle: Text(
-                                      myBirthDate.isNotEmpty
-                                          ? 'Дата рождения: $myBirthDate'
-                                          : 'Дата рождения не указана',
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                    trailing: const Icon(
-                                      Icons.edit_outlined,
-                                      size: 20,
-                                      color: Colors.blueGrey,
-                                    ),
-                                    onTap: _openMyProfile,
-                                  ),
-
-                                  // 2. Второй родитель
-                                  if (hasSecondParent)
-                                    StreamBuilder<DatabaseEvent>(
-                                      stream: FirebaseDatabase.instance
-                                          .ref('users/$linkedParentUid')
-                                          .onValue,
-                                      builder: (context, partnerSnapshot) {
-                                        if (!partnerSnapshot.hasData ||
-                                            partnerSnapshot
-                                                    .data!.snapshot.value ==
-                                                null) {
-                                          return const ListTile(
-                                            dense: true,
-                                            contentPadding:
-                                                EdgeInsets.symmetric(
-                                              horizontal: 4,
-                                            ),
-                                            leading: Icon(
-                                              Icons.person_outline,
-                                              color: Colors.grey,
-                                            ),
-                                            title: Text(
-                                              'Загрузка второго члена семьи...',
-                                            ),
-                                          );
-                                        }
-
-                                        final partnerData =
-                                            Map<dynamic, dynamic>.from(
-                                          partnerSnapshot.data!.snapshot.value
-                                              as Map,
-                                        );
-
-                                        final partnerName =
-                                            partnerData['name']?.toString() ??
-                                                'Родитель';
-                                        final partnerRole =
-                                            partnerData['familyRole']
-                                                    ?.toString() ??
-                                                'Родитель';
-                                        final partnerBirth =
-                                            partnerData['birthDate']
-                                                    ?.toString() ??
-                                                '';
-                                        final partnerAvatar =
-                                            partnerData['avatarHash']
-                                                    ?.toString() ??
-                                                '';
-                                        final bool isPartnerOnline =
-                                            _isParentOnline(partnerData);
-
-                                        return ListTile(
-                                          dense: true,
-                                          contentPadding:
-                                              const EdgeInsets.symmetric(
-                                            horizontal: 4,
-                                          ),
-                                          leading: UserAvatarWidget(
-                                            avatarBase64: partnerAvatar,
-                                            radius: 19,
-                                            fallbackIcon: Icons.person,
-                                            fallbackBackgroundColor:
-                                                Colors.green.shade50,
-                                            fallbackIconColor: Colors.green,
-                                            borderWidth: 2.5,
-                                            borderColor: isPartnerOnline
-                                                ? Colors.green
-                                                : Colors.redAccent,
-                                          ),
-                                          title: Text(
-                                            '$partnerRole $partnerName',
-                                            style: const TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                          subtitle: Text(
-                                            partnerBirth.isNotEmpty
-                                                ? 'Дата рождения: $partnerBirth'
-                                                : 'Дата рождения не указана',
-                                            style:
-                                                const TextStyle(fontSize: 12),
-                                          ),
-                                          trailing: const Icon(
-                                            Icons.chevron_right,
-                                            color: Colors.grey,
-                                          ),
-                                          onTap: () => _showMemberInfoDialog(
-                                            name: partnerName,
-                                            role: partnerRole,
-                                            birthDate: partnerBirth,
-                                            avatarHash: partnerAvatar,
-                                            isMe: false,
-                                            isOnline: isPartnerOnline,
-                                          ),
-                                        );
-                                      },
-                                    ),
-
-                                  // 3. Дети
-                                  ...familyChildren.map((entry) {
-                                    final childId = entry.key;
-                                    final childData = entry.value;
-                                    final childName =
-                                        childData['name']?.toString() ??
-                                            'Ребёнок';
-                                    final familyRole =
-                                        childData['familyRole']?.toString() ??
-                                            'Ребёнок';
-                                    final childBirth =
-                                        childData['birthDate']?.toString() ??
-                                            '';
-                                    final childAvatar =
-                                        childData['avatarHash']?.toString() ??
-                                            '';
-                                    final bool isLinked =
-                                        childData['isLinked'] == true;
-                                    final bool isOnline =
-                                        isLinked && _isChildOnline(childData);
-
-                                    final Color borderColor = !isLinked
-                                        ? Colors.orange
-                                        : (isOnline
-                                            ? Colors.green
-                                            : Colors.redAccent);
-
-                                    return ListTile(
-                                      dense: true,
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                        horizontal: 4,
-                                      ),
-                                      leading: UserAvatarWidget(
-                                        avatarBase64: childAvatar,
-                                        radius: 19,
-                                        fallbackIcon: isLinked
-                                            ? Icons.child_care
-                                            : Icons.hourglass_top,
-                                        fallbackBackgroundColor: isLinked
-                                            ? Colors.purple.shade50
-                                            : Colors.orange.shade50,
-                                        fallbackIconColor: isLinked
-                                            ? Colors.purple
-                                            : Colors.orange.shade800,
-                                        borderWidth: 2.5,
-                                        borderColor: borderColor,
-                                      ),
-                                      title: Text(
-                                        '$familyRole $childName',
-                                        style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      subtitle: Text(
-                                        isLinked
-                                            ? (childBirth.isNotEmpty
-                                                ? 'Дата рождения: $childBirth'
-                                                : 'Дата рождения не указана')
-                                            : 'Ожидает привязки...',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: isLinked
-                                              ? Colors.black54
-                                              : Colors.orange.shade800,
-                                          fontWeight: isLinked
-                                              ? FontWeight.normal
-                                              : FontWeight.w500,
-                                        ),
-                                      ),
-                                      trailing: const Icon(
-                                        Icons.chevron_right,
-                                        color: Colors.grey,
-                                      ),
-                                      onTap: () {
-                                        if (isLinked) {
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (context) =>
-                                                  ChildDetailScreen(
-                                                childId: childId,
-                                                childName: childName,
-                                              ),
-                                            ),
-                                          );
-                                        } else {
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (context) =>
-                                                  ChildQrDisplayScreen(
-                                                childId: childId,
-                                                childName: childName,
-                                              ),
-                                            ),
-                                          );
-                                        }
-                                      },
-                                    );
-                                  }),
-                                ],
-
-                                const SizedBox(height: 12),
-                                const Divider(height: 1),
-                                const SizedBox(height: 12),
-
-                                ElevatedButton.icon(
-                                  style: ElevatedButton.styleFrom(
-                                    minimumSize: const Size.fromHeight(48),
-                                    backgroundColor: Colors.blue.shade700,
-                                    foregroundColor: Colors.white,
-                                    elevation: 0,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                  ),
-                                  icon: const Icon(Icons.child_care),
-                                  label: const Text(
-                                    'ДОБАВИТЬ РЕБЁНКА',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  onPressed: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) =>
-                                            const AddChildScreen(),
-                                      ),
-                                    );
-                                  },
-                                ),
-                                if (!hasSecondParent) ...[
-                                  const SizedBox(height: 8),
-                                  OutlinedButton.icon(
-                                    style: OutlinedButton.styleFrom(
-                                      minimumSize: const Size.fromHeight(48),
-                                      foregroundColor: Colors.blue.shade800,
-                                      side: BorderSide(
-                                        color: Colors.blue.shade200,
-                                        width: 1.4,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
-                                    ),
-                                    icon: const Icon(Icons.person_add),
-                                    label: const Text(
-                                      'ВТОРОЙ РОДИТЕЛЬ',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    onPressed: _showAddSecondMemberSheet,
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-
-                        // БЛОК 4: СЕМЕЙНЫЙ ЧАТ (ПОД ПАНЕЛЬЮ «МОЯ СЕМЬЯ»)
                         StreamBuilder<DatabaseEvent>(
                           stream: familyChatId.isEmpty
                               ? const Stream.empty()
@@ -1768,169 +733,25 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                               }
                             }
 
-                            final bool hasUnread = unreadCount > 0;
-
-                            void openFamilyChat() {
-                              if (familyChatId.isEmpty) return;
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => FamilyChatScreen(
-                                    chatId: familyChatId,
-                                    currentUserId: _currentUid,
-                                    currentUserName: '$myRole $myName',
-                                    currentUserRole: 'parent',
-                                    allFamilyMemberIds: allMemberIds,
+                            return FamilyChatCard(
+                              unreadCount: unreadCount,
+                              lastMessage: lastMessage,
+                              lastSenderName: lastSenderName,
+                              onOpenChat: () {
+                                if (familyChatId.isEmpty) return;
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => FamilyChatScreen(
+                                      chatId: familyChatId,
+                                      currentUserId: _currentUid,
+                                      currentUserName: '$myRole $myName',
+                                      currentUserRole: 'parent',
+                                      allFamilyMemberIds: allMemberIds,
+                                    ),
                                   ),
-                                ),
-                              );
-                            }
-
-                            return InkWell(
-                              borderRadius: BorderRadius.circular(16),
-                              onTap: openFamilyChat,
-                              child: Card(
-                                elevation: 5,
-                                color: Colors.white.withValues(alpha: 0.92),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                  side: hasUnread
-                                      ? BorderSide(
-                                          color: Colors.blue.shade400,
-                                          width: 1.5,
-                                        )
-                                      : BorderSide.none,
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14.0),
-                                  child: Row(
-                                    children: [
-                                      Stack(
-                                        clipBehavior: Clip.none,
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.all(11),
-                                            decoration: BoxDecoration(
-                                              color: hasUnread
-                                                  ? Colors.blue.shade50
-                                                  : Colors.grey.shade100,
-                                              shape: BoxShape.circle,
-                                            ),
-                                            child: Icon(
-                                              Icons.forum_rounded,
-                                              size: 26,
-                                              color: hasUnread
-                                                  ? Colors.blue.shade700
-                                                  : Colors.blueGrey,
-                                            ),
-                                          ),
-                                          if (hasUnread)
-                                            Positioned(
-                                              top: -2,
-                                              right: -2,
-                                              child: Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 6,
-                                                  vertical: 2,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: Colors.redAccent,
-                                                  borderRadius:
-                                                      BorderRadius.circular(10),
-                                                ),
-                                                child: Text(
-                                                  '$unreadCount',
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 10.5,
-                                                    fontWeight: FontWeight.bold,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            const Text(
-                                              'Семейный чат',
-                                              style: TextStyle(
-                                                fontSize: 16,
-                                                fontWeight: FontWeight.bold,
-                                                color: Colors.black87,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 3),
-                                            Text(
-                                              hasUnread
-                                                  ? (unreadCount == 1
-                                                      ? 'Новое уведомление'
-                                                      : 'Новые уведомления ($unreadCount)')
-                                                  : 'Уведомлений нет',
-                                              style: TextStyle(
-                                                fontSize: 12.5,
-                                                fontWeight: hasUnread
-                                                    ? FontWeight.w700
-                                                    : FontWeight.w500,
-                                                color: hasUnread
-                                                    ? Colors.blue.shade700
-                                                    : Colors.black54,
-                                              ),
-                                            ),
-                                            if (lastMessage.isNotEmpty) ...[
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                lastSenderName.isNotEmpty
-                                                    ? '$lastSenderName: $lastMessage'
-                                                    : lastMessage,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
-                                                  fontSize: 11.5,
-                                                  color: Colors.black45,
-                                                ),
-                                              ),
-                                            ],
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      ElevatedButton(
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: hasUnread
-                                              ? Colors.blue.shade700
-                                              : Colors.blueGrey.shade50,
-                                          foregroundColor: hasUnread
-                                              ? Colors.white
-                                              : Colors.blueGrey.shade800,
-                                          elevation: 0,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 14,
-                                            vertical: 10,
-                                          ),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(12),
-                                          ),
-                                        ),
-                                        onPressed: openFamilyChat,
-                                        child: const Text(
-                                          'Перейти',
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
+                                );
+                              },
                             );
                           },
                         ),

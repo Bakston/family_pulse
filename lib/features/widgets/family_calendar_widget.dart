@@ -108,7 +108,8 @@ class FamilyCalendarWidget extends StatefulWidget {
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: accentColor,
-                foregroundColor: palette != null ? palette.background : Colors.white,
+                foregroundColor:
+                    palette != null ? palette.background : Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -265,7 +266,7 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
     final bool canSelectToday = !_isDateDisabled(today);
 
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: cardBg,
         borderRadius: BorderRadius.circular(18),
@@ -281,51 +282,60 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
           // ШАПКА: МЕСЯЦ/ГОД + ПЕРЕКЛЮЧЕНИЕ + «СЕГОДНЯ»
           Row(
             children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () {
-                  setState(() => _isYearPickerOpen = !_isYearPickerOpen);
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${_monthNames[_displayedMonth.month - 1]} ${_displayedMonth.year}',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: primaryText,
+              Flexible(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () {
+                    setState(() => _isYearPickerOpen = !_isYearPickerOpen);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            '${_monthNames[_displayedMonth.month - 1]} ${_displayedMonth.year}',
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: primaryText,
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        _isYearPickerOpen
-                            ? Icons.keyboard_arrow_up_rounded
-                            : Icons.keyboard_arrow_down_rounded,
-                        color: accentColor,
-                        size: 22,
-                      ),
-                    ],
+                        const SizedBox(width: 2),
+                        Icon(
+                          _isYearPickerOpen
+                              ? Icons.keyboard_arrow_up_rounded
+                              : Icons.keyboard_arrow_down_rounded,
+                          color: accentColor,
+                          size: 20,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-              const Spacer(),
               if (widget.showTodayButton &&
                   canSelectToday &&
                   !_isSameDay(widget.selectedDate, today))
                 TextButton(
                   style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    minimumSize: const Size(0, 30),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   onPressed: _jumpToToday,
                   child: Text(
                     'Сегодня',
+                    maxLines: 1,
+                    softWrap: false,
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -335,22 +345,28 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
                 ),
               if (!_isYearPickerOpen) ...[
                 IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                   visualDensity: VisualDensity.compact,
                   tooltip: 'Предыдущий месяц',
                   onPressed: _canGoPrevMonth ? () => _changeMonth(-1) : null,
                   icon: Icon(
                     Icons.chevron_left_rounded,
+                    size: 22,
                     color: _canGoPrevMonth
                         ? primaryText
                         : secondaryText.withValues(alpha: 0.3),
                   ),
                 ),
                 IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                   visualDensity: VisualDensity.compact,
                   tooltip: 'Следующий месяц',
                   onPressed: _canGoNextMonth ? () => _changeMonth(1) : null,
                   icon: Icon(
                     Icons.chevron_right_rounded,
+                    size: 22,
                     color: _canGoNextMonth
                         ? primaryText
                         : secondaryText.withValues(alpha: 0.3),
@@ -444,7 +460,7 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
             ),
             itemCount: yearsCount,
             itemBuilder: (context, index) {
-              final year = endYear - index; // Сверху свежие годы
+              final year = endYear - index;
               final isSelected = year == _displayedMonth.year;
               return InkWell(
                 borderRadius: BorderRadius.circular(10),
@@ -543,11 +559,10 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
   }) {
     final firstDayOfMonth =
         DateTime(_displayedMonth.year, _displayedMonth.month, 1);
-    final int leadingEmptyCells = firstDayOfMonth.weekday - 1; // Пн = 0
+    final int leadingEmptyCells = firstDayOfMonth.weekday - 1;
     final int daysInMonth =
         DateTime(_displayedMonth.year, _displayedMonth.month + 1, 0).day;
-    final int totalCells =
-        ((leadingEmptyCells + daysInMonth + 6) ~/ 7) * 7;
+    final int totalCells = ((leadingEmptyCells + daysInMonth + 6) ~/ 7) * 7;
 
     return GridView.builder(
       shrinkWrap: true,

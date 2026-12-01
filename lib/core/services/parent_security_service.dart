@@ -1,3 +1,4 @@
+import 'package:family_pulse/core/services/app_log_service.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:local_auth_android/local_auth_android.dart';
@@ -75,28 +76,22 @@ class ParentSecurityService {
   }
 
   static Future<bool> authenticateWithBiometrics() async {
-    try {
-      final didAuthenticate = await _auth.authenticate(
-        localizedReason: '',
-        authMessages: const [
-          AndroidAuthMessages(
-            signInTitle: 'Вход в FamilyPulse',
-            biometricRequiredTitle: '',
-            biometricHint: '',
-            cancelButton: 'Отмена',
-          ),
-        ],
-        options: const AuthenticationOptions(
-          stickyAuth: true,
-          biometricOnly: true,
+  try {
+    final didAuthenticate = await _auth.authenticate(
+      localizedReason: 'Подтвердите вход в FamilyPulse',
+      authMessages: const [
+        AndroidAuthMessages(
+          signInTitle: 'Вход в FamilyPulse',
+          biometricRequiredTitle: 'Требуется биометрия',
+          biometricHint: 'Приложите палец к сканеру или пройдите проверку',
+          cancelButton: 'Отмена',
         ),
-      );
-      if (didAuthenticate) {
-        isSessionUnlocked = true;
-      }
-      return didAuthenticate;
-    } on PlatformException {
-      return false;
-    }
+      ],
+    );
+    return didAuthenticate;
+  } catch (e, st) {
+    AppLogService.error('AUTH_BIOMETRIC', 'Ошибка биометрии: $e', st);
+    return false;
   }
+}
 }

@@ -10,6 +10,7 @@ class UserAvatarWidget extends StatefulWidget {
   final Color fallbackIconColor;
   final double borderWidth;
   final Color borderColor;
+  final bool showShadow;
 
   const UserAvatarWidget({
     super.key,
@@ -20,6 +21,7 @@ class UserAvatarWidget extends StatefulWidget {
     this.fallbackIconColor = Colors.white,
     this.borderWidth = 0,
     this.borderColor = Colors.white,
+    this.showShadow = true,
   });
 
   @override
@@ -59,6 +61,7 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
     } catch (e) {
       debugPrint('Ошибка декодирования Base64 аватарки: $e');
       _cachedBytes = null;
+      _lastBase64 = null;
     }
   }
 
@@ -85,13 +88,15 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
             color: widget.borderColor,
             width: widget.borderWidth,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.25),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          boxShadow: widget.showShadow
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.25),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ]
+              : null,
         ),
         child: avatar,
       );

@@ -346,7 +346,7 @@ class _ChildLocationCardState extends State<ChildLocationCard>
                             childMarker: Marker(
                               point: childPosition,
                               width: 110,
-                              height: 82,
+                              height: 96,
                               alignment: Alignment.topCenter,
                               child: ChildAvatarMapMarker(
                                 avatarBase64: widget.childAvatarBase64,

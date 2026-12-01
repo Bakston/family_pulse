@@ -5,8 +5,8 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../features/chat/family_chat_screen.dart';
-import '../../main.dart' show navigatorKey;
+// import '../../features/chat/family_chat_screen.dart';
+// import '../../main.dart' show navigatorKey;
 import 'family_chat_service.dart';
 
 class ChatNotificationService {
@@ -79,8 +79,8 @@ class ChatNotificationService {
   static Future<void> openFamilyChatFromNotification({String? chatId}) async {
     if (isChatScreenOpen) return;
 
-    final navState = navigatorKey.currentState;
-    if (navState == null) return;
+    // final navState = navigatorKey.currentState;
+    // if (navState == null) return;
 
     final prefs = await SharedPreferences.getInstance();
     final userType = prefs.getString('user_type') ?? '';
@@ -89,8 +89,8 @@ class ChatNotificationService {
       final uid = prefs.getString('user_uid') ?? '';
       if (uid.isEmpty) return;
 
-      final localRole = prefs.getString('user_role') ?? 'Родитель';
-      final localName = prefs.getString('user_name') ?? 'Вы';
+      // final localRole = prefs.getString('user_role') ?? 'Родитель';
+      // final localName = prefs.getString('user_name') ?? 'Вы';
 
       String resolvedChatId = (chatId != null && chatId.isNotEmpty)
           ? chatId
@@ -98,27 +98,27 @@ class ChatNotificationService {
 
       if (resolvedChatId.isEmpty) return;
 
-      final memberIds = await FamilyChatService.resolveAllFamilyMemberIds(
-        primaryParentUid: uid,
-      );
+      // final memberIds = await FamilyChatService.resolveAllFamilyMemberIds(
+      //   primaryParentUid: uid,
+      // );
 
-      navState.push(
-        MaterialPageRoute(
-          builder: (_) => FamilyChatScreen(
-            chatId: resolvedChatId,
-            currentUserId: uid,
-            currentUserName: '$localRole $localName',
-            currentUserRole: 'parent',
-            allFamilyMemberIds: memberIds,
-          ),
-        ),
-      );
+      // navState.push(
+      //   MaterialPageRoute(
+      //     builder: (_) => FamilyChatScreen(
+      //       chatId: resolvedChatId,
+      //       currentUserId: uid,
+      //       currentUserName: '$localRole $localName',
+      //       currentUserRole: 'parent',
+      //       allFamilyMemberIds: memberIds,
+      //     ),
+      //   ),
+      // );
     } else if (userType == 'child') {
       final childId = prefs.getString('saved_child_id') ?? '';
       if (childId.isEmpty) return;
 
-      final childName = prefs.getString('saved_child_name') ?? 'Ребёнок';
-      final childGender = prefs.getString('saved_child_gender') ?? 'boy';
+      // final childName = prefs.getString('saved_child_name') ?? 'Ребёнок';
+      // final childGender = prefs.getString('saved_child_gender') ?? 'boy';
 
       String parentUid = '';
       try {
@@ -134,24 +134,24 @@ class ChatNotificationService {
 
       if (resolvedChatId.isEmpty) return;
 
-      final memberIds = parentUid.isNotEmpty
-          ? await FamilyChatService.resolveAllFamilyMemberIds(
-              primaryParentUid: parentUid,
-            )
-          : <String>[childId];
+      // final memberIds = parentUid.isNotEmpty
+      //     ? await FamilyChatService.resolveAllFamilyMemberIds(
+      //         primaryParentUid: parentUid,
+      //       )
+          // : <String>[childId];
 
-      navState.push(
-        MaterialPageRoute(
-          builder: (_) => FamilyChatScreen(
-            chatId: resolvedChatId,
-            currentUserId: childId,
-            currentUserName: childName,
-            currentUserRole: 'child',
-            childGender: childGender,
-            allFamilyMemberIds: memberIds,
-          ),
-        ),
-      );
+      // navState.push(
+      //   MaterialPageRoute(
+      //     builder: (_) => FamilyChatScreen(
+      //       chatId: resolvedChatId,
+      //       currentUserId: childId,
+      //       currentUserName: childName,
+      //       currentUserRole: 'child',
+      //       childGender: childGender,
+      //       allFamilyMemberIds: memberIds,
+      //     ),
+      //   ),
+      // );
     }
   }
 
