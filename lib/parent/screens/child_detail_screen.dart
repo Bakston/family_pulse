@@ -8,13 +8,11 @@ import '../../core/services/daily_tasks_service.dart';
 import '../../features/widgets/child_device_stats_card.dart';
 import '../../features/widgets/child_goal_actions.dart';
 import '../../features/widgets/child_goal_card.dart';
-import '../../features/widgets/child_location_card.dart';
 import '../../features/widgets/child_screen_time_card.dart';
 import '../../features/widgets/child_telemetry_card.dart';
 import '../../features/widgets/family_map_widget.dart';
 import '../../features/widgets/user_avatar_widget.dart';
 import 'child_apps_screen.dart';
-import 'child_location_history_screen.dart';
 import 'child_profile_edit_screen.dart';
 import 'child_tasks_history_screen.dart';
 import 'child_tasks_management_screen.dart';
@@ -85,22 +83,6 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
         builder: (context) => ChildAppsScreen(
           childId: widget.childId,
           childName: currentChildName,
-        ),
-      ),
-    );
-  }
-
-  void _openHistoryScreen({
-    required String currentChildName,
-    required List<GeofencePoint> geofencesList,
-  }) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => ChildLocationHistoryScreen(
-          childId: widget.childId,
-          childName: currentChildName,
-          geofences: geofencesList,
         ),
       ),
     );
@@ -357,10 +339,6 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                           'forceLocationAt': ServerValue.timestamp,
                         });
                       },
-                      onOpenFullHistory: () => _openHistoryScreen(
-                        currentChildName: currentChildName,
-                        geofencesList: geofencesList,
-                      ),
                       onTileError: (errorCount) {
                         AppLogService.error(
                           'MAP_TILE',

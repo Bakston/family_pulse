@@ -12,6 +12,7 @@ import '../../core/services/chat_notification_service.dart';
 import '../../core/services/family_chat_service.dart';
 import '../../core/services/github_update_service.dart';
 import '../../core/services/parent_security_service.dart';
+import '../../core/services/privacy_consent_service.dart';
 import '../../features/auth/initial_session_wrapper.dart';
 import '../../features/chat/family_chat_screen.dart';
 import '../../features/widgets/app_version_widget.dart';
@@ -19,6 +20,7 @@ import '../../features/widgets/family_chat_card.dart';
 import '../../features/widgets/family_members_card.dart';
 import '../../features/widgets/family_protection_card.dart';
 import '../../features/widgets/parent_info_sheets.dart';
+import '../../features/widgets/privacy_consent_sheet.dart';
 import 'add_child_screen.dart';
 import 'child_detail_screen.dart';
 import 'child_qr_display_screen.dart';
@@ -42,6 +44,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
   String _localAvatarHash = '';
   bool _notificationsDisabledWarning = false;
   bool _didRunSilentUpdateCheck = false;
+  bool _didRunPrivacyConsentCheck = false;
 
   Timer? _presenceTimer;
 
@@ -111,6 +114,23 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
     } catch (_) {}
   }
 
+  Future<void> _verifyPrivacyConsent({required String uid}) async {
+    if (_didRunPrivacyConsentCheck || !mounted) return;
+    _didRunPrivacyConsentCheck = true;
+
+    final status = await PrivacyConsentService.checkConsentStatus(uid: uid);
+    if (!mounted || !status.isConsentRequired) return;
+
+    final accepted = await PrivacyConsentUi.showMandatoryConsentDialog(
+      context,
+      status,
+      uid: uid,
+    );
+    if (!accepted && mounted) {
+      _didRunPrivacyConsentCheck = false;
+    }
+  }
+
   Future<void> _loadLocalProfile() async {
     final prefs = await SharedPreferences.getInstance();
     final uid = prefs.getString('user_uid') ?? '';
@@ -135,10 +155,12 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
     _updateMyPresence(isOnline: true);
     await _refreshNotificationPermissionState(requestIfNeeded: true);
 
-    if (!_didRunSilentUpdateCheck && mounted) {
-      _didRunSilentUpdateCheck = true;
+    if (mounted) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
+        if (!mounted) return;
+        _verifyPrivacyConsent(uid: uid);
+        if (!_didRunSilentUpdateCheck) {
+          _didRunSilentUpdateCheck = true;
           GithubUpdateService.checkForUpdates(context, silent: true);
         }
       });
@@ -510,7 +532,10 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                           if (value == 'logs') {
                             AppLogService.showLogsBottomSheet(context);
                           } else if (value == 'privacy') {
-                            ParentInfoSheets.showPrivacyPolicy(context);
+                            await PrivacyConsentUi.showPolicyViewerSheet(
+                              context,
+                              uid: _currentUid,
+                            );
                           } else if (value == 'about') {
                             await ParentInfoSheets.showAboutApp(
                               context,

@@ -6,9 +6,47 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/services/app_log_service.dart';
-import 'child_location_card.dart';
 import 'family_calendar_widget.dart';
 import 'map_markers.dart';
+
+class GeofencePoint {
+  final String id;
+  final String title;
+  final String iconType;
+  final LatLng center;
+  final double radiusMeters;
+
+  const GeofencePoint({
+    required this.id,
+    required this.title,
+    required this.iconType,
+    required this.center,
+    this.radiusMeters = 150,
+  });
+}
+
+class _HistoryTrackPoint {
+  final String id;
+  final LatLng position;
+  final DateTime startTime;
+  final DateTime endTime;
+  final double speedKmh;
+  final int batteryLevel;
+  final String? geofenceTitle;
+
+  const _HistoryTrackPoint({
+    required this.id,
+    required this.position,
+    required this.startTime,
+    required this.endTime,
+    required this.speedKmh,
+    required this.batteryLevel,
+    this.geofenceTitle,
+  });
+
+  int get stayDurationMinutes =>
+      endTime.difference(startTime).inMinutes.clamp(0, 1440);
+}
 
 class FamilyMapWidget extends StatefulWidget {
   const FamilyMapWidget({
@@ -22,6 +60,7 @@ class FamilyMapWidget extends StatefulWidget {
     this.userAgentPackageName = 'ru.familypulse.app',
     this.followMarker = true,
     this.circles = const [],
+    this.polylines = const [],
     this.extraMarkers = const [],
     this.showDefaultMarker = true,
     this.onTap,
@@ -49,6 +88,7 @@ class FamilyMapWidget extends StatefulWidget {
   final String userAgentPackageName;
   final bool followMarker;
   final List<CircleMarker> circles;
+  final List<Polyline> polylines;
   final List<Marker> extraMarkers;
   final bool showDefaultMarker;
   final void Function(LatLng point)? onTap;
@@ -79,6 +119,7 @@ class FamilyMapWidgetState extends State<FamilyMapWidget>
   int _tileErrorCount = 0;
   bool _useFallbackTiles = false;
   bool _isRefreshing = false;
+  bool _historyCleanupDone = false;
 
   DatabaseReference get _childRef =>
       FirebaseDatabase.instance.ref('children/${widget.childId}');
@@ -122,11 +163,7 @@ class FamilyMapWidgetState extends State<FamilyMapWidget>
         _mapController.move(points.last, 16.0);
       } else {
         _mapController.fitCamera(
-          CameraFit.bounds(
-            bounds: bounds,
-            padding: padding,
-            maxZoom: maxZoom,
-          ),
+          CameraFit.bounds(bounds: bounds, padding: padding, maxZoom: maxZoom),
         );
       }
     } catch (_) {}
@@ -227,6 +264,231 @@ class FamilyMapWidgetState extends State<FamilyMapWidget>
     }
   }
 
+  String _formatDateKey(DateTime dt) {
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  String _formatDateHuman(DateTime dt) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final target = DateTime(dt.year, dt.month, dt.day);
+    final diffDays = today.difference(target).inDays;
+
+    if (diffDays == 0) return 'Сегодня';
+    if (diffDays == 1) return 'Вчера';
+
+    final d = dt.day.toString().padLeft(2, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    return '$d.$m.${dt.year}';
+  }
+
+  String _formatTime(DateTime dt) {
+    final h = dt.hour.toString().padLeft(2, '0');
+    final m = dt.minute.toString().padLeft(2, '0');
+    return '$h:$m';
+  }
+
+  String _formatStayDuration(int mins) {
+    if (mins < 2) return '';
+    if (mins < 60) return '$mins мин';
+    final h = mins ~/ 60;
+    final m = mins % 60;
+    return m == 0 ? '$h ч' : '$h ч $m мин';
+  }
+
+  Future<void> _cleanupOldHistoryInBackground() async {
+    if (_historyCleanupDone || widget.childId.isEmpty) return;
+    _historyCleanupDone = true;
+    try {
+      final rootRef = _childRef.child('locationHistory');
+      final snap = await rootRef.get();
+      if (!snap.exists || snap.value is! Map) return;
+
+      final cutoffKey = _formatDateKey(
+        DateTime.now().subtract(const Duration(days: 14)),
+      );
+      final rawDays = Map<dynamic, dynamic>.from(snap.value as Map);
+      final updates = <String, dynamic>{};
+      rawDays.forEach((key, _) {
+        final dayKey = key.toString();
+        if (dayKey.compareTo(cutoffKey) < 0) {
+          updates[dayKey] = null;
+        }
+      });
+
+      if (updates.isNotEmpty) {
+        await rootRef.update(updates);
+      }
+    } catch (_) {}
+  }
+
+  List<_HistoryTrackPoint> _filterTrackSpikes(List<_HistoryTrackPoint> points) {
+    if (points.length < 3) return points;
+    const distance = Distance();
+    final result = <_HistoryTrackPoint>[points.first];
+
+    int i = 1;
+    while (i < points.length - 1) {
+      final a = result.last;
+      final b = points[i];
+      final c = points[i + 1];
+
+      final distAB = distance.as(LengthUnit.Meter, a.position, b.position);
+      final distAC = distance.as(LengthUnit.Meter, a.position, c.position);
+      final distBC = distance.as(LengthUnit.Meter, b.position, c.position);
+
+      final dtACSec = c.startTime.difference(a.startTime).inSeconds.abs();
+      final dtABSec = b.startTime.difference(a.startTime).inSeconds.abs();
+
+      final bool isClassicRay =
+          distAB > 100.0 && distAC <= 60.0 && dtACSec <= 180;
+      final bool isTeleport =
+          dtABSec > 0 && (distAB / dtABSec) > 35.0 && distBC > 100.0;
+
+      if (isClassicRay || isTeleport) {
+        i++;
+      } else {
+        result.add(b);
+        i++;
+      }
+    }
+
+    result.add(points.last);
+    return result;
+  }
+
+  List<_HistoryTrackPoint> _mergeTrackStops(List<_HistoryTrackPoint> points) {
+    if (points.isEmpty) return [];
+    const distance = Distance();
+    final merged = <_HistoryTrackPoint>[points.first];
+
+    for (int i = 1; i < points.length; i++) {
+      final prev = merged.last;
+      final curr = points[i];
+
+      final dist = distance.as(LengthUnit.Meter, prev.position, curr.position);
+      final bool sameZone =
+          prev.geofenceTitle != null &&
+          prev.geofenceTitle == curr.geofenceTitle;
+
+      if (dist < 30.0 || sameZone) {
+        merged[merged.length - 1] = _HistoryTrackPoint(
+          id: prev.id,
+          position: prev.position,
+          startTime: prev.startTime,
+          endTime: curr.endTime,
+          speedKmh: prev.speedKmh,
+          batteryLevel: curr.batteryLevel,
+          geofenceTitle: prev.geofenceTitle ?? curr.geofenceTitle,
+        );
+      } else {
+        merged.add(curr);
+      }
+    }
+    return merged;
+  }
+
+  List<LatLng> _downsampleTrackPolyline(
+    List<_HistoryTrackPoint> points, {
+    int maxPoints = 220,
+  }) {
+    if (points.length <= maxPoints) {
+      return points.map((p) => p.position).toList();
+    }
+    final step = points.length / maxPoints;
+    final sampled = <LatLng>[];
+    for (int i = 0; i < maxPoints - 1; i++) {
+      sampled.add(points[(i * step).floor()].position);
+    }
+    sampled.add(points.last.position);
+    return sampled;
+  }
+
+  double _calculateTrackDistanceKm(List<_HistoryTrackPoint> points) {
+    if (points.length < 2) return 0.0;
+    const distance = Distance();
+    double totalMeters = 0.0;
+    for (int i = 1; i < points.length; i++) {
+      totalMeters += distance.as(
+        LengthUnit.Meter,
+        points[i - 1].position,
+        points[i].position,
+      );
+    }
+    return totalMeters / 1000.0;
+  }
+
+  Future<
+    ({
+      List<_HistoryTrackPoint> points,
+      List<LatLng> polyline,
+      double distanceKm,
+    })
+  >
+  _fetchDayHistory(DateTime date) async {
+    if (widget.childId.isEmpty) {
+      return (
+        points: <_HistoryTrackPoint>[],
+        polyline: <LatLng>[],
+        distanceKm: 0.0,
+      );
+    }
+    final dateKey = _formatDateKey(date);
+    final snap = await _childRef.child('locationHistory/$dateKey').get();
+
+    final List<_HistoryTrackPoint> rawPoints = [];
+    if (snap.exists && snap.value is Map) {
+      final rawMap = Map<dynamic, dynamic>.from(snap.value as Map);
+      rawMap.forEach((key, val) {
+        if (val is Map) {
+          final lat = double.tryParse(val['latitude']?.toString() ?? '');
+          final lng = double.tryParse(val['longitude']?.toString() ?? '');
+          final ts = int.tryParse(val['timestamp']?.toString() ?? '0') ?? 0;
+          final acc = double.tryParse(val['accuracy']?.toString() ?? '0') ?? 0.0;
+
+          if (lat != null && lng != null && ts > 0 && acc <= 85.0) {
+            final rawSpeed =
+                double.tryParse(val['speed']?.toString() ?? '0') ?? 0.0;
+            final pos = LatLng(lat, lng);
+            final dt = DateTime.fromMillisecondsSinceEpoch(ts);
+            rawPoints.add(
+              _HistoryTrackPoint(
+                id: key.toString(),
+                position: pos,
+                startTime: dt,
+                endTime: dt,
+                speedKmh: rawSpeed > 0 ? rawSpeed * 3.6 : 0.0,
+                batteryLevel:
+                    int.tryParse(val['batteryLevel']?.toString() ?? '100') ??
+                    100,
+                geofenceTitle:
+                    val['geofenceTitle']?.toString() ?? _detectActiveZone(pos),
+              ),
+            );
+          }
+        }
+      });
+      rawPoints.sort((a, b) => a.startTime.compareTo(b.startTime));
+    }
+
+    final noSpikes = _filterTrackSpikes(rawPoints);
+    final mergedStops = _mergeTrackStops(noSpikes);
+    final distKm = _calculateTrackDistanceKm(mergedStops);
+    final simplifiedPolyline = _downsampleTrackPolyline(
+      mergedStops,
+      maxPoints: 220,
+    );
+
+    return (
+      points: mergedStops,
+      polyline: simplifiedPolyline,
+      distanceKm: distKm,
+    );
+  }
+
   // 1. НИЖНЯЯ ШТОРКА: МАРШРУТ
   void _openRouteSheet({
     required bool hasCoords,
@@ -251,9 +513,11 @@ class FamilyMapWidgetState extends State<FamilyMapWidget>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildSheetHandle(),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Row(
                   children: [
+                    _buildBackButton(() => Navigator.pop(sheetContext)),
+                    const SizedBox(width: 10),
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
@@ -399,7 +663,7 @@ class FamilyMapWidgetState extends State<FamilyMapWidget>
     );
   }
 
-  // 2. НИЖНЯЯ ШТОРКА: МЕСТА (ПЕРЕРАБОТАННЫЙ ВИЗУАЛ)
+  // 2. НИЖНЯЯ ШТОРКА: МЕСТА
   void _openPlacesSheet({required LatLng? currentChildPos}) {
     final titleController = TextEditingController();
     final previewMapKey = GlobalKey<FamilyMapWidgetState>();
@@ -450,6 +714,39 @@ class FamilyMapWidgetState extends State<FamilyMapWidget>
         builder: (modalContext, setModalState) {
           final isEditing = editingGeofenceId != null;
 
+          final existingCircles = widget.geofences
+              .where((z) => z.id != editingGeofenceId)
+              .map(
+                (z) => CircleMarker(
+                  point: z.center,
+                  radius: z.radiusMeters,
+                  useRadiusInMeter: true,
+                  color: Colors.indigo.withValues(alpha: 0.12),
+                  borderColor: Colors.indigo.withValues(alpha: 0.45),
+                  borderStrokeWidth: 1.5,
+                ),
+              )
+              .toList();
+
+          final existingMarkers = widget.geofences
+              .where((z) => z.id != editingGeofenceId)
+              .map(
+                (z) => Marker(
+                  point: z.center,
+                  width: 90,
+                  height: 56,
+                  alignment: Alignment.topCenter,
+                  child: GestureDetector(
+                    onTap: () => startEditingZone(z, setModalState),
+                    child: GeofenceMapMarker(
+                      title: z.title,
+                      iconType: z.iconType,
+                    ),
+                  ),
+                ),
+              )
+              .toList();
+
           return SafeArea(
             child: Padding(
               padding: EdgeInsets.fromLTRB(
@@ -464,11 +761,13 @@ class FamilyMapWidgetState extends State<FamilyMapWidget>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _buildSheetHandle(),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
 
-                    // Заголовок шторки
+                    // Шапка с кнопкой «Назад»
                     Row(
                       children: [
+                        _buildBackButton(() => Navigator.pop(sheetContext)),
+                        const SizedBox(width: 10),
                         Container(
                           padding: const EdgeInsets.all(9),
                           decoration: BoxDecoration(
@@ -499,7 +798,7 @@ class FamilyMapWidgetState extends State<FamilyMapWidget>
                                 ),
                               ),
                               Text(
-                                'Нажмите на мини-карту, чтобы задать центр',
+                                'Нажмите на карту, чтобы задать центр зоны',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: Colors.grey.shade600,
@@ -519,132 +818,119 @@ class FamilyMapWidgetState extends State<FamilyMapWidget>
                     ),
                     const SizedBox(height: 12),
 
-                    // Мини-карта с плашкой радиуса и кнопкой к ребёнку
-                    Container(
-                      height: 180,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: Colors.teal.shade100),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.05),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
+                    // Увеличенная карта с существующими геозонами и выбранной точкой
+                    _buildLargeSheetMapFrame(
+                      child: Stack(
+                        children: [
+                          FamilyMapWidget(
+                            key: previewMapKey,
+                            center: selectedPoint,
+                            markerPoint: selectedPoint,
+                            initialZoom: 15.5,
+                            followMarker: false,
+                            showDefaultMarker: false,
+                            userAgentPackageName: widget.userAgentPackageName,
+                            tileUrlTemplate: widget.tileUrlTemplate,
+                            fallbackTileUrlTemplate:
+                                widget.fallbackTileUrlTemplate,
+                            circles: [
+                              ...existingCircles,
+                              CircleMarker(
+                                point: selectedPoint,
+                                radius: radiusMeters,
+                                useRadiusInMeter: true,
+                                color: Colors.teal.withValues(alpha: 0.18),
+                                borderColor: Colors.teal.shade700,
+                                borderStrokeWidth: 2,
+                              ),
+                            ],
+                            extraMarkers: [
+                              ...existingMarkers,
+                              Marker(
+                                point: selectedPoint,
+                                width: 44,
+                                height: 44,
+                                child: Icon(
+                                  Icons.location_pin,
+                                  color: Colors.teal.shade700,
+                                  size: 42,
+                                ),
+                              ),
+                            ],
+                            onTap: (pt) {
+                              setModalState(() => selectedPoint = pt);
+                            },
                           ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(18),
-                        child: Stack(
-                          children: [
-                            FamilyMapWidget(
-                              key: previewMapKey,
-                              center: selectedPoint,
-                              markerPoint: selectedPoint,
-                              initialZoom: 15.5,
-                              followMarker: false,
-                              showDefaultMarker: false,
-                              userAgentPackageName: widget.userAgentPackageName,
-                              tileUrlTemplate: widget.tileUrlTemplate,
-                              fallbackTileUrlTemplate:
-                                  widget.fallbackTileUrlTemplate,
-                              circles: [
-                                CircleMarker(
-                                  point: selectedPoint,
-                                  radius: radiusMeters,
-                                  useRadiusInMeter: true,
-                                  color: Colors.teal.withValues(alpha: 0.18),
-                                  borderColor: Colors.teal.shade700,
-                                  borderStrokeWidth: 2,
-                                ),
-                              ],
-                              extraMarkers: [
-                                Marker(
-                                  point: selectedPoint,
-                                  width: 42,
-                                  height: 42,
-                                  child: Icon(
-                                    Icons.location_pin,
-                                    color: Colors.teal.shade700,
-                                    size: 40,
-                                  ),
-                                ),
-                              ],
-                              onTap: (pt) {
-                                setModalState(() => selectedPoint = pt);
-                              },
-                            ),
-                            Positioned(
-                              top: 10,
-                              left: 10,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.94),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Text(
-                                  'Радиус ${radiusMeters.toInt()} м',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.teal.shade800,
-                                  ),
+                          Positioned(
+                            top: 10,
+                            left: 10,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.94),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                'Радиус ${radiusMeters.toInt()} м',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.teal.shade800,
                                 ),
                               ),
                             ),
-                            if (currentChildPos != null)
-                              Positioned(
-                                bottom: 10,
-                                right: 10,
-                                child: Material(
-                                  color: Colors.white,
-                                  elevation: 3,
+                          ),
+                          if (currentChildPos != null)
+                            Positioned(
+                              bottom: 10,
+                              right: 10,
+                              child: Material(
+                                color: Colors.white,
+                                elevation: 3,
+                                borderRadius: BorderRadius.circular(12),
+                                child: InkWell(
                                   borderRadius: BorderRadius.circular(12),
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(12),
-                                    onTap: () {
-                                      setModalState(
-                                        () => selectedPoint = currentChildPos,
-                                      );
-                                      previewMapKey.currentState?.moveTo(
-                                        currentChildPos,
-                                        zoom: 16.0,
-                                      );
-                                    },
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 7,
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.child_care_rounded,
-                                            size: 16,
-                                            color: Colors.teal.shade700,
+                                  onTap: () {
+                                    setModalState(
+                                      () => selectedPoint = currentChildPos,
+                                    );
+                                    previewMapKey.currentState?.moveTo(
+                                      currentChildPos,
+                                      zoom: 16.0,
+                                    );
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 7,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.child_care_rounded,
+                                          size: 16,
+                                          color: Colors.teal.shade700,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          'К ребёнку',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: Colors.teal.shade800,
                                           ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            'К ребёнку',
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w700,
-                                              color: Colors.teal.shade800,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
                               ),
-                          ],
-                        ),
+                            ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -687,7 +973,6 @@ class FamilyMapWidgetState extends State<FamilyMapWidget>
                           ),
                           const SizedBox(height: 10),
 
-                          // Сегментированные карточки типа места
                           Row(
                             children: placeTypes.map((item) {
                               final (typeId, label, icon) = item;
@@ -907,7 +1192,6 @@ class FamilyMapWidgetState extends State<FamilyMapWidget>
                       ),
                     ),
 
-                    // Список сохранённых мест в виде карточек
                     if (widget.geofences.isNotEmpty) ...[
                       const SizedBox(height: 14),
                       Text(
@@ -1018,107 +1302,581 @@ class FamilyMapWidgetState extends State<FamilyMapWidget>
     ).whenComplete(titleController.dispose);
   }
 
-  // 3. НИЖНЯЯ ШТОРКА: ИСТОРИЯ
-  void _openHistorySheet() {
-    DateTime pickedDate = DateTime.now();
+  // 3. НИЖНЯЯ ШТОРКА: ИСТОРИЯ ПЕРЕДВИЖЕНИЙ (ТРЕК ЗА ВЫБРАННЫЙ ДЕНЬ + КАЛЕНДАРЬ + КНОПКА НАЗАД)
+  void _openHistorySheet({
+    required bool hasCoords,
+    required LatLng targetPos,
+    required String? activeZone,
+  }) {
+    final historyMapKey = GlobalKey<FamilyMapWidgetState>();
+    DateTime selectedDate = DateTime.now();
+    bool isLoading = true;
+    bool didInitialLoad = false;
+    List<_HistoryTrackPoint> cleanPoints = [];
+    List<LatLng> polylinePoints = [];
+    double totalDistanceKm = 0.0;
+    String? selectedPointId;
+
+    void fitTrack(List<_HistoryTrackPoint> pts, List<LatLng> poly) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (pts.isEmpty) return;
+        if (poly.length >= 2) {
+          historyMapKey.currentState?.fitToPoints(
+            poly,
+            padding: const EdgeInsets.all(44),
+            maxZoom: 16.5,
+          );
+        } else {
+          historyMapKey.currentState?.moveTo(pts.last.position, zoom: 16.0);
+        }
+      });
+    }
+
+    Future<void> loadForDate(DateTime date, StateSetter setModalState) async {
+      setModalState(() {
+        selectedDate = date;
+        isLoading = true;
+        selectedPointId = null;
+      });
+      try {
+        final data = await _fetchDayHistory(date);
+        if (!modalContextMounted(setModalState)) return;
+        setModalState(() {
+          cleanPoints = data.points;
+          polylinePoints = data.polyline;
+          totalDistanceKm = data.distanceKm;
+          isLoading = false;
+        });
+        fitTrack(data.points, data.polyline);
+      } catch (_) {
+        if (!modalContextMounted(setModalState)) return;
+        setModalState(() {
+          cleanPoints = [];
+          polylinePoints = [];
+          totalDistanceKm = 0.0;
+          isLoading = false;
+        });
+      }
+    }
+
+    Future<void> pickDate(StateSetter setModalState) async {
+      final now = DateTime.now();
+      final picked = await FamilyCalendarWidget.showPickerDialog(
+        context: context,
+        initialDate: selectedDate,
+        firstDate: now.subtract(const Duration(days: 14)),
+        lastDate: now,
+        title: 'Дата маршрута',
+      );
+      if (picked != null && mounted) {
+        await loadForDate(picked, setModalState);
+      }
+    }
+
+    _cleanupOldHistoryInBackground();
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFF7F9FC),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       builder: (sheetContext) => StatefulBuilder(
-        builder: (modalContext, setModalState) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildSheetHandle(),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(9),
-                        decoration: BoxDecoration(
-                          color: Colors.indigo.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          Icons.history_rounded,
-                          color: Colors.indigo.shade700,
-                          size: 22,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'История передвижений',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.black87,
-                              ),
-                            ),
-                            Text(
-                              widget.childName,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: Colors.black54,
-                              ),
-                            ),
-                          ],
-                        ),
+        builder: (modalContext, setModalState) {
+          if (!didInitialLoad) {
+            didInitialLoad = true;
+            Future.microtask(() {
+              if (modalContext.mounted) {
+                loadForDate(selectedDate, setModalState);
+              }
+            });
+          }
+
+          final now = DateTime.now();
+          final isToday = _formatDateKey(now) == _formatDateKey(selectedDate);
+          final _HistoryTrackPoint? highlightedPoint = selectedPointId == null
+              ? null
+              : cleanPoints.where((p) => p.id == selectedPointId).firstOrNull;
+
+          final existingCircles = widget.geofences
+              .map(
+                (z) => CircleMarker(
+                  point: z.center,
+                  radius: z.radiusMeters,
+                  useRadiusInMeter: true,
+                  color: Colors.indigo.withValues(alpha: 0.1),
+                  borderColor: Colors.indigo.withValues(alpha: 0.4),
+                  borderStrokeWidth: 1.5,
+                ),
+              )
+              .toList();
+
+          final routePolylines = polylinePoints.length >= 2
+              ? [
+                  Polyline(
+                    points: polylinePoints,
+                    strokeWidth: 5.0,
+                    color: Colors.blue.shade700,
+                    borderStrokeWidth: 2.0,
+                    borderColor: Colors.white,
+                  ),
+                ]
+              : const <Polyline>[];
+
+          final trackMarkers = <Marker>[
+            ...widget.geofences.map(
+              (z) => Marker(
+                point: z.center,
+                width: 84,
+                height: 52,
+                alignment: Alignment.topCenter,
+                child: GeofenceMapMarker(
+                  title: z.title,
+                  iconType: z.iconType,
+                ),
+              ),
+            ),
+            if (cleanPoints.isNotEmpty)
+              Marker(
+                point: cleanPoints.first.position,
+                width: 34,
+                height: 34,
+                child: _buildPinBadge(
+                  color: Colors.green,
+                  icon: Icons.play_arrow_rounded,
+                ),
+              ),
+            if (cleanPoints.length >= 2)
+              Marker(
+                point: cleanPoints.last.position,
+                width: 36,
+                height: 36,
+                child: _buildPinBadge(
+                  color: Colors.redAccent,
+                  icon: Icons.flag_rounded,
+                ),
+              ),
+            if (highlightedPoint != null)
+              Marker(
+                point: highlightedPoint.position,
+                width: 44,
+                height: 44,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade700,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 3),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.3),
+                        blurRadius: 6,
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  FamilyCalendarWidget(
-                    selectedDate: pickedDate,
-                    firstDate: DateTime.now().subtract(const Duration(days: 14)),
-                    lastDate: DateTime.now(),
-                    onDateSelected: (d) => setModalState(() => pickedDate = d),
+                  child: const Icon(
+                    Icons.person_pin_circle,
+                    color: Colors.white,
+                    size: 24,
                   ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.indigo.shade700,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+          ];
+
+          final mapCenter = cleanPoints.isNotEmpty
+              ? cleanPoints.last.position
+              : (hasCoords ? targetPos : widget.center);
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.88,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildSheetHandle(),
+                    const SizedBox(height: 10),
+
+                    // Шапка с кнопкой «Назад» и иконкой календаря
+                    Row(
+                      children: [
+                        _buildBackButton(() => Navigator.pop(sheetContext)),
+                        const SizedBox(width: 10),
+                        Container(
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(
+                            color: Colors.indigo.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            Icons.history_rounded,
+                            color: Colors.indigo.shade700,
+                            size: 22,
+                          ),
                         ),
-                      ),
-                      onPressed: () {
-                        Navigator.pop(sheetContext);
-                        if (widget.onOpenFullHistory != null) {
-                          widget.onOpenFullHistory!.call();
-                        }
-                      },
-                      icon: const Icon(Icons.map_rounded),
-                      label: Text(
-                        'Открыть трек за ${pickedDate.day.toString().padLeft(2, '0')}.${pickedDate.month.toString().padLeft(2, '0')}.${pickedDate.year}',
-                        style: const TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.bold,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Маршрут: ${widget.childName}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.black87,
+                                ),
+                              ),
+                              Text(
+                                _formatDateHuman(selectedDate),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.grey.shade600,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
+                        IconButton(
+                          tooltip: 'Выбрать дату в календаре',
+                          icon: Icon(
+                            Icons.calendar_month_rounded,
+                            color: Colors.indigo.shade700,
+                          ),
+                          onPressed: isLoading
+                              ? null
+                              : () => pickDate(setModalState),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Карта маршрута за выбранный день с плашкой сводки и кнопкой Обновить
+                    _buildLargeSheetMapFrame(
+                      child: Stack(
+                        children: [
+                          FamilyMapWidget(
+                            key: historyMapKey,
+                            center: mapCenter,
+                            markerPoint: null,
+                            initialZoom: 15.0,
+                            followMarker: false,
+                            showDefaultMarker: false,
+                            userAgentPackageName: widget.userAgentPackageName,
+                            tileUrlTemplate: widget.tileUrlTemplate,
+                            fallbackTileUrlTemplate:
+                                widget.fallbackTileUrlTemplate,
+                            circles: existingCircles,
+                            polylines: routePolylines,
+                            extraMarkers: trackMarkers,
+                          ),
+                          if (cleanPoints.isNotEmpty)
+                            Positioned(
+                              top: 10,
+                              left: 10,
+                              right: 10,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.94),
+                                  borderRadius: BorderRadius.circular(14),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.08,
+                                      ),
+                                      blurRadius: 8,
+                                    ),
+                                  ],
+                                ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceAround,
+                                  children: [
+                                    _buildSummaryStat(
+                                      label: 'Пройдено',
+                                      value:
+                                          '${totalDistanceKm.toStringAsFixed(1)} км',
+                                    ),
+                                    _buildSummaryStat(
+                                      label: 'Начало',
+                                      value: _formatTime(
+                                        cleanPoints.first.startTime,
+                                      ),
+                                    ),
+                                    _buildSummaryStat(
+                                      label: 'Крайняя точка',
+                                      value: _formatTime(
+                                        cleanPoints.last.endTime,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          if (isToday)
+                            Positioned(
+                              bottom: 10,
+                              right: 10,
+                              child: Material(
+                                color: Colors.white,
+                                elevation: 3,
+                                borderRadius: BorderRadius.circular(12),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: isLoading
+                                      ? null
+                                      : () => loadForDate(
+                                          selectedDate,
+                                          setModalState,
+                                        ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 7,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.refresh_rounded,
+                                          size: 16,
+                                          color: Colors.indigo.shade700,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          'Обновить',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: Colors.indigo.shade800,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (isLoading)
+                            Container(
+                              color: Colors.white.withValues(alpha: 0.6),
+                              child: const Center(
+                                child: CircularProgressIndicator(),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 12),
+
+                    // Список точек и стоянок за выбранный день
+                    Flexible(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: Colors.grey.shade200),
+                        ),
+                        child: isLoading
+                            ? const Center(
+                                child: Padding(
+                                  padding: EdgeInsets.all(20),
+                                  child: CircularProgressIndicator(),
+                                ),
+                              )
+                            : cleanPoints.isEmpty
+                            ? Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(20),
+                                  child: Text(
+                                    'За ${_formatDateHuman(selectedDate).toLowerCase()} записей маршрута нет',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Colors.black54,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : ListView.separated(
+                                shrinkWrap: true,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                itemCount: cleanPoints.length,
+                                separatorBuilder: (_, _) =>
+                                    const Divider(height: 1),
+                                itemBuilder: (context, index) {
+                                  final point =
+                                      cleanPoints[cleanPoints.length - 1 - index];
+                                  final isSelected = point.id == selectedPointId;
+                                  final zoneTitle = point.geofenceTitle;
+                                  final stayMins = point.stayDurationMinutes;
+                                  final stayText = _formatStayDuration(stayMins);
+                                  final timeRange = stayMins >= 2
+                                      ? '${_formatTime(point.startTime)} – ${_formatTime(point.endTime)}${stayText.isNotEmpty ? ' ($stayText)' : ''}'
+                                      : _formatTime(point.startTime);
+
+                                  return Material(
+                                    type: MaterialType.transparency,
+                                    child: ListTile(
+                                      dense: true,
+                                      selected: isSelected,
+                                      selectedTileColor: Colors.blue
+                                          .withValues(alpha: 0.08),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      leading: CircleAvatar(
+                                        radius: 17,
+                                        backgroundColor: zoneTitle != null
+                                            ? Colors.teal.shade50
+                                            : Colors.blue.shade50,
+                                        child: Icon(
+                                          zoneTitle != null
+                                              ? Icons.place_rounded
+                                              : (stayMins >= 5
+                                                    ? Icons.pause_circle_filled
+                                                    : Icons.my_location_rounded),
+                                          size: 17,
+                                          color: zoneTitle != null
+                                              ? Colors.teal
+                                              : Colors.blue.shade700,
+                                        ),
+                                      ),
+                                      title: Text(
+                                        zoneTitle ??
+                                            (stayMins >= 5
+                                                ? 'Стоянка • ${point.position.latitude.toStringAsFixed(4)}, ${point.position.longitude.toStringAsFixed(4)}'
+                                                : '${point.position.latitude.toStringAsFixed(5)}, ${point.position.longitude.toStringAsFixed(5)}'),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13.5,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        '$timeRange • Заряд ${point.batteryLevel}%${point.speedKmh > 3 ? ' • ${point.speedKmh.toStringAsFixed(0)} км/ч' : ''}',
+                                        style: const TextStyle(fontSize: 11.5),
+                                      ),
+                                      trailing: const Icon(
+                                        Icons.chevron_right_rounded,
+                                        color: Colors.black38,
+                                      ),
+                                      onTap: () {
+                                        setModalState(() {
+                                          selectedPointId = point.id;
+                                        });
+                                        historyMapKey.currentState?.moveTo(
+                                          point.position,
+                                          zoom: 16.5,
+                                        );
+                                      },
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
+          );
+        },
+      ),
+    );
+  }
+
+  bool modalContextMounted(StateSetter setModalState) {
+    try {
+      setModalState(() {});
+      return mounted;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Widget _buildPinBadge({required Color color, required IconData icon}) {
+    return Container(
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 2.5),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 4),
+        ],
+      ),
+      child: Icon(icon, color: Colors.white, size: 18),
+    );
+  }
+
+  Widget _buildSummaryStat({required String label, required String value}) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: Colors.black87,
           ),
         ),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 10.5, color: Colors.black54),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBackButton(VoidCallback onTap) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: const Padding(
+          padding: EdgeInsets.all(8),
+          child: Icon(
+            Icons.arrow_back_ios_new_rounded,
+            size: 20,
+            color: Colors.black87,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLargeSheetMapFrame({required Widget child}) {
+    return Container(
+      height: 300,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.teal.shade100),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: child,
       ),
     );
   }
@@ -1200,6 +1958,7 @@ class FamilyMapWidgetState extends State<FamilyMapWidget>
           errorTileCallback: _handleTileError,
         ),
         if (effectiveCircles.isNotEmpty) CircleLayer(circles: effectiveCircles),
+        if (widget.polylines.isNotEmpty) PolylineLayer(polylines: widget.polylines),
         if (effectiveMarkers.isNotEmpty) MarkerLayer(markers: effectiveMarkers),
       ],
     );
@@ -1209,8 +1968,9 @@ class FamilyMapWidgetState extends State<FamilyMapWidget>
   Widget build(BuildContext context) {
     final bool hasCoords = widget.markerPoint != null;
     final LatLng targetPoint = widget.markerPoint ?? widget.center;
-    final String? activeZone =
-        widget.showLocationPanel && hasCoords ? _detectActiveZone(targetPoint) : null;
+    final String? activeZone = widget.showLocationPanel && hasCoords
+        ? _detectActiveZone(targetPoint)
+        : null;
 
     final effectiveCircles = <CircleMarker>[
       ...widget.circles,
@@ -1460,7 +2220,11 @@ class FamilyMapWidgetState extends State<FamilyMapWidget>
                     icon: Icons.history_rounded,
                     label: 'История',
                     color: Colors.indigo.shade700,
-                    onTap: _openHistorySheet,
+                    onTap: () => _openHistorySheet(
+                      hasCoords: hasCoords,
+                      targetPos: targetPoint,
+                      activeZone: activeZone,
+                    ),
                   ),
                 ),
               ],
