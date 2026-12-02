@@ -18,6 +18,10 @@ class ProfileEditorCard extends StatefulWidget {
 
   /// Показывать ли поле ПИН-кода (если false / отсутствует в БД — скрывается)
   final bool showPinField;
+  final bool showBiometricToggle;
+  final bool biometricValue;
+  final ValueChanged<bool>? onBiometricChanged;
+
   final List<String> availableRoles;
   final String defaultDisplayName;
   final String loginSubtitleHint;
@@ -50,6 +54,9 @@ class ProfileEditorCard extends StatefulWidget {
     this.pin = '',
     required this.avatarHash,
     this.showPinField = false,
+    this.showBiometricToggle = false,
+    this.biometricValue = false,
+    this.onBiometricChanged,
     required this.availableRoles,
     required this.defaultDisplayName,
     this.loginSubtitleHint = 'Логин не задан',
@@ -308,17 +315,7 @@ class _ProfileEditorCardState extends State<ProfileEditorCard> {
                   color: Colors.black87,
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                widget.login.isNotEmpty
-                    ? '${widget.role} • ${widget.login}'
-                    : '${widget.role} • ${widget.loginSubtitleHint}',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: Colors.grey.shade600,
-                ),
-              ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               const Divider(height: 1),
 
               _buildCompactRow(
@@ -396,6 +393,34 @@ class _ProfileEditorCardState extends State<ProfileEditorCard> {
                     isPin: true,
                     onApply: (v) => widget.onPinChanged?.call(v),
                   ),
+                ),
+              ],
+
+              if (widget.showBiometricToggle &&
+                  widget.onBiometricChanged != null) ...[
+                const Divider(height: 1, indent: 38),
+                SwitchListTile.adaptive(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                  value: widget.biometricValue,
+                  onChanged: widget.isSaving ? null : widget.onBiometricChanged,
+                  secondary: Icon(
+                    Icons.fingerprint,
+                    color: widget.accentColor,
+                    size: 22,
+                  ),
+                  title: const Text(
+                    'Вход по отпечатку / Face ID',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  subtitle: const Text(
+                    'Быстрая разблокировка родительской панели',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  activeTrackColor: widget.accentColor,
                 ),
               ],
 

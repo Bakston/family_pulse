@@ -49,14 +49,16 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
     String avatarHash = prefs.getString('user_avatar_hash') ?? '';
     String login = '';
     String password = '';
-    String pin = prefs.getString('parent_security_pin') ??
+    String pin =
+        prefs.getString('parent_security_pin') ??
         prefs.getString('saved_device_pin') ??
         '';
 
     if (uid.isNotEmpty) {
       try {
-        final snapshot =
-            await FirebaseDatabase.instance.ref('users/$uid').get();
+        final snapshot = await FirebaseDatabase.instance
+            .ref('users/$uid')
+            .get();
         if (snapshot.exists && snapshot.value != null) {
           final data = Map<dynamic, dynamic>.from(snapshot.value as Map);
           name = data['name']?.toString() ?? name;
@@ -153,9 +155,8 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Ошибка сохранения: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Ошибка сохранения: $e')));
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -169,9 +170,7 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Row(
           children: [
             Icon(Icons.warning_amber_rounded, color: Colors.red),
@@ -225,9 +224,7 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
                 if (entered.toUpperCase() != 'УДАЛИТЬ') {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                      content: Text(
-                        'Введите слово УДАЛИТЬ для подтверждения',
-                      ),
+                      content: Text('Введите слово УДАЛИТЬ для подтверждения'),
                     ),
                   );
                   return;
@@ -295,10 +292,7 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
     return Stack(
       children: [
         Positioned.fill(
-          child: Image.asset(
-            AppTheme.parentBackgroundAsset,
-            fit: BoxFit.cover,
-          ),
+          child: Image.asset(AppTheme.parentBackgroundAsset, fit: BoxFit.cover),
         ),
         Positioned.fill(
           child: Container(color: Colors.black.withValues(alpha: 0.45)),
@@ -325,72 +319,37 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
               : SafeArea(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                    child: Column(
-                      children: [
-                        if (_isBioSupported) ...[
-                          Card(
-                            elevation: 4,
-                            color: Colors.white.withValues(alpha: 0.92),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: SwitchListTile.adaptive(
-                              value: _isBioEnabled,
-                              onChanged: (val) =>
-                                  setState(() => _isBioEnabled = val),
-                              secondary: Icon(
-                                Icons.fingerprint,
-                                color: Colors.blue.shade700,
-                                size: 28,
-                              ),
-                              title: const Text(
-                                'Вход по отпечатку / Face ID',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 15,
-                                ),
-                              ),
-                              subtitle: const Text(
-                                'Быстрая разблокировка родительской панели',
-                                style: TextStyle(fontSize: 12),
-                              ),
-                              activeTrackColor: Colors.blue.shade700,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                        ],
-                        ProfileEditorCard(
-                          name: _name,
-                          role: _role,
-                          birthDate: _birthDate,
-                          login: _login,
-                          password: _password,
-                          pin: _pin,
-                          avatarHash: _avatarHash,
-                          showPinField: true,
-                          availableRoles: const ['Мама', 'Папа'],
-                          defaultDisplayName: 'Родитель',
-                          fallbackAvatarIcon: Icons.person,
-                          accentColor: Colors.blue.shade700,
-                          initialBirthDate: DateTime(now.year - 30, 1, 1),
-                          firstBirthDate: DateTime(1940),
-                          lastBirthDate: DateTime(now.year - 14),
-                          isSaving: _isSaving,
-                          onNameChanged: (v) => setState(() => _name = v),
-                          onRoleChanged: (v) => setState(() => _role = v),
-                          onBirthDateChanged: (v) =>
-                              setState(() => _birthDate = v),
-                          onLoginChanged: (v) => setState(() => _login = v),
-                          onPasswordChanged: (v) =>
-                              setState(() => _password = v),
-                          onPinChanged: (v) => setState(() => _pin = v),
-                          onAvatarChanged: (v) =>
-                              setState(() => _avatarHash = v),
-                          onSave: _saveProfile,
-                          onClose: () => Navigator.pop(context),
-                          onDelete: _confirmDeleteProfileWithPassword,
-                        ),
-                      ],
+                    child: ProfileEditorCard(
+                      name: _name,
+                      role: _role,
+                      birthDate: _birthDate,
+                      login: _login,
+                      password: _password,
+                      pin: _pin,
+                      avatarHash: _avatarHash,
+                      showPinField: true,
+                      showBiometricToggle: _isBioSupported,
+                      biometricValue: _isBioEnabled,
+                      onBiometricChanged: (val) =>
+                          setState(() => _isBioEnabled = val),
+                      availableRoles: const ['Мама', 'Папа'],
+                      defaultDisplayName: 'Родитель',
+                      fallbackAvatarIcon: Icons.person,
+                      accentColor: Colors.blue.shade700,
+                      initialBirthDate: DateTime(now.year - 30, 1, 1),
+                      firstBirthDate: DateTime(1940),
+                      lastBirthDate: DateTime(now.year - 14),
+                      isSaving: _isSaving,
+                      onNameChanged: (v) => setState(() => _name = v),
+                      onRoleChanged: (v) => setState(() => _role = v),
+                      onBirthDateChanged: (v) => setState(() => _birthDate = v),
+                      onLoginChanged: (v) => setState(() => _login = v),
+                      onPasswordChanged: (v) => setState(() => _password = v),
+                      onPinChanged: (v) => setState(() => _pin = v),
+                      onAvatarChanged: (v) => setState(() => _avatarHash = v),
+                      onSave: _saveProfile,
+                      onClose: () => Navigator.pop(context),
+                      onDelete: _confirmDeleteProfileWithPassword,
                     ),
                   ),
                 ),

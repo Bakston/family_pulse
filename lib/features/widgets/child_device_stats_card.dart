@@ -5,6 +5,8 @@ class ChildDeviceStatsCard extends StatelessWidget {
   final String lastResponseText;
   final String protectionStatus;
   final VoidCallback? onTap;
+  final VoidCallback? onOpenAnalytics;
+  final String analyticsButtonLabel;
 
   const ChildDeviceStatsCard({
     super.key,
@@ -12,7 +14,21 @@ class ChildDeviceStatsCard extends StatelessWidget {
     required this.lastResponseText,
     this.protectionStatus = 'Активны',
     this.onTap,
+    this.onOpenAnalytics,
+    this.analyticsButtonLabel = 'Аналитика и отчёты',
   });
+
+  void _handleAnalyticsTap(BuildContext context) {
+    if (onOpenAnalytics != null) {
+      onOpenAnalytics!();
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Экран аналитики будет подключён на следующем шаге'),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +59,8 @@ class ChildDeviceStatsCard extends StatelessWidget {
                 const Divider(),
                 _DeviceStatRow(
                   icon: Icons.wifi_tethering_rounded,
-                  color: isOnline ? Colors.green.shade600 : Colors.orange.shade700,
+                  color:
+                      isOnline ? Colors.green.shade600 : Colors.orange.shade700,
                   title: 'Статус связи',
                   value: isOnline ? 'В сети' : 'Ожидание сигнала',
                 ),
@@ -60,6 +77,28 @@ class ChildDeviceStatsCard extends StatelessWidget {
                   color: Colors.blueGrey.shade600,
                   title: 'Последний отклик',
                   value: lastResponseText,
+                ),
+                const SizedBox(height: 12),
+                const Divider(height: 1),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _handleAnalyticsTap(context),
+                    icon: const Icon(Icons.insights_rounded, size: 18),
+                    label: Text(
+                      analyticsButtonLabel,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.blue.shade700,
+                      side: BorderSide(color: Colors.blue.shade200),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),

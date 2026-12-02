@@ -291,6 +291,9 @@ class PrivacyConsentUi {
               }
             }
 
+            final versionDateLabel =
+                formattedDate.isNotEmpty ? formattedDate : policy.updatedAt;
+
             return SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
@@ -354,7 +357,7 @@ class PrivacyConsentUi {
                         children: [
                           Text(
                             'Актуальная версия: ${policy.version}'
-                            '${policy.updatedAt.isNotEmpty ? ' (${policy.updatedAt})' : ''}',
+                            '${versionDateLabel.isNotEmpty ? ' ($versionDateLabel)' : ''}',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13.5,
@@ -363,8 +366,7 @@ class PrivacyConsentUi {
                           const SizedBox(height: 6),
                           Text(
                             isUpToDate
-                                ? 'Согласие подписано: версия $acceptedVer'
-                                    '${formattedDate.isNotEmpty ? ' • $formattedDate' : ''}'
+                                ? 'Согласие подписано'
                                 : 'Требуется подтверждение актуальной версии',
                             style: TextStyle(
                               fontSize: 12.5,
@@ -410,7 +412,7 @@ class PrivacyConsentUi {
                         icon: const Icon(Icons.open_in_new_rounded, size: 19),
                         label: const Flexible(
                           child: Text(
-                            'Открыть политику конфиденциальности',
+                            'Ознакомиться',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontWeight: FontWeight.bold,

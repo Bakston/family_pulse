@@ -15,7 +15,6 @@ import '../../core/services/parent_security_service.dart';
 import '../../core/services/privacy_consent_service.dart';
 import '../../features/auth/initial_session_wrapper.dart';
 import '../../features/chat/family_chat_screen.dart';
-import '../../features/widgets/app_version_widget.dart';
 import '../../features/widgets/family_chat_card.dart';
 import '../../features/widgets/family_members_card.dart';
 import '../../features/widgets/family_protection_card.dart';
@@ -615,11 +614,6 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                                 Text('Выход'),
                               ],
                             ),
-                          ),
-                          const PopupMenuDivider(),
-                          const PopupMenuItem<String>(
-                            enabled: false,
-                            child: Center(child: AppVersionWidget()),
                           ),
                         ],
                       ),
