@@ -313,6 +313,8 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                     ChildDeviceStatsCard(
                       isOnline: hasCoords,
                       lastResponseText: _formatTimestamp(timestamp),
+                      childId: widget.childId,
+                      childName: currentChildName,
                     ),
                     const SizedBox(height: 10),
 

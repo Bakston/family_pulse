@@ -1,8 +1,9 @@
 import 'package:firebase_database/firebase_database.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:latlong2/latlong.dart';
 
 import 'analytics_models.dart';
 import 'app_log_service.dart';
+import 'location_analytics_helper.dart';
 
 abstract class AnalyticsDataSource {
   Future<List<AnalyticsEvent>> fetchEvents({
@@ -66,11 +67,172 @@ class FirebaseAnalyticsDataSource implements AnalyticsDataSource {
   }
 }
 
+class LegacyLocationAnalyticsDataSource implements AnalyticsDataSource {
+  final FirebaseDatabase _database;
+
+  LegacyLocationAnalyticsDataSource({FirebaseDatabase? database})
+      : _database = database ?? FirebaseDatabase.instance;
+
+  @override
+  Future<List<AnalyticsEvent>> fetchEvents({
+    required String childId,
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    if (childId.trim().isEmpty) return const [];
+
+    try {
+      final childRef = _database.ref('children/$childId');
+      final zones = await _fetchGeofences(childRef);
+      final dayKeys = _enumerateDateKeys(start, end);
+
+      final events = <AnalyticsEvent>[];
+      for (final dayKey in dayKeys) {
+        final snap = await childRef.child('locationHistory/$dayKey').get();
+        if (!snap.exists || snap.value is! Map) continue;
+
+        final rawMap = Map<dynamic, dynamic>.from(snap.value as Map);
+        final points = <TrackSamplePoint>[];
+
+        rawMap.forEach((key, val) {
+          if (val is! Map) return;
+          final lat = double.tryParse(val['latitude']?.toString() ?? '');
+          final lng = double.tryParse(val['longitude']?.toString() ?? '');
+          final ts = int.tryParse(val['timestamp']?.toString() ?? '0') ?? 0;
+          final acc = double.tryParse(val['accuracy']?.toString() ?? '0') ?? 0.0;
+
+          if (lat != null && lng != null && ts > 0 && acc <= 85.0) {
+            final dt = DateTime.fromMillisecondsSinceEpoch(ts);
+            final rawSpeed =
+                double.tryParse(val['speed']?.toString() ?? '0') ?? 0.0;
+            points.add(
+              TrackSamplePoint(
+                id: key.toString(),
+                position: LatLng(lat, lng),
+                startTime: dt,
+                endTime: dt,
+                speedKmh: rawSpeed > 0 ? rawSpeed * 3.6 : 0.0,
+                batteryLevel:
+                    int.tryParse(val['batteryLevel']?.toString() ?? '100') ??
+                    100,
+                geofenceTitle: val['geofenceTitle']?.toString(),
+              ),
+            );
+          }
+        });
+
+        final dayEvents = LocationAnalyticsHelper.buildEventsFromDayTrack(
+          childId: childId,
+          dateKey: dayKey,
+          rawPoints: points,
+          zones: zones,
+        );
+
+        for (final ev in dayEvents) {
+          if (!ev.timestamp.isBefore(start) && !ev.timestamp.isAfter(end)) {
+            events.add(ev);
+          }
+        }
+      }
+
+      events.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      return events;
+    } catch (e, st) {
+      AppLogService.error(
+        'LEGACY_GEO_ANALYTICS',
+        'Ошибка чтения геолокации для аналитики ($childId): $e',
+        st,
+      );
+      return const [];
+    }
+  }
+
+  Future<List<AnalyticsGeofenceZone>> _fetchGeofences(
+    DatabaseReference childRef,
+  ) async {
+    final snap = await childRef.child('geofences').get();
+    if (!snap.exists || snap.value is! Map) return const [];
+
+    final rawMap = Map<dynamic, dynamic>.from(snap.value as Map);
+    final result = <AnalyticsGeofenceZone>[];
+
+    rawMap.forEach((key, val) {
+      if (val is! Map) return;
+      final lat = double.tryParse(val['latitude']?.toString() ?? '');
+      final lng = double.tryParse(val['longitude']?.toString() ?? '');
+      final radius =
+          double.tryParse(val['radius']?.toString() ?? '100') ?? 100.0;
+      final title = val['title']?.toString().trim();
+      if (lat != null && lng != null && title != null && title.isNotEmpty) {
+        result.add(
+          AnalyticsGeofenceZone(
+            id: key.toString(),
+            title: title,
+            center: LatLng(lat, lng),
+            radiusMeters: radius > 0 ? radius : 100.0,
+          ),
+        );
+      }
+    });
+
+    return result;
+  }
+
+  List<String> _enumerateDateKeys(DateTime start, DateTime end) {
+    final keys = <String>[];
+    var cursor = DateTime(start.year, start.month, start.day);
+    final last = DateTime(end.year, end.month, end.day);
+
+    while (!cursor.isAfter(last)) {
+      final y = cursor.year.toString().padLeft(4, '0');
+      final m = cursor.month.toString().padLeft(2, '0');
+      final d = cursor.day.toString().padLeft(2, '0');
+      keys.add('$y-$m-$d');
+      cursor = cursor.add(const Duration(days: 1));
+    }
+    return keys;
+  }
+}
+
+class CompositeAnalyticsDataSource implements AnalyticsDataSource {
+  final List<AnalyticsDataSource> _sources;
+
+  CompositeAnalyticsDataSource(this._sources);
+
+  @override
+  Future<List<AnalyticsEvent>> fetchEvents({
+    required String childId,
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    final lists = await Future.wait(
+      _sources.map(
+        (s) => s.fetchEvents(childId: childId, start: start, end: end),
+      ),
+    );
+
+    final byId = <String, AnalyticsEvent>{};
+    for (final list in lists) {
+      for (final ev in list) {
+        byId[ev.id] = ev;
+      }
+    }
+
+    final merged = byId.values.toList()
+      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    return merged;
+  }
+}
+
 class AnalyticsService {
   final AnalyticsDataSource _dataSource;
 
   AnalyticsService({AnalyticsDataSource? dataSource})
-      : _dataSource = dataSource ?? FirebaseAnalyticsDataSource();
+      : _dataSource = dataSource ??
+            CompositeAnalyticsDataSource([
+              FirebaseAnalyticsDataSource(),
+              LegacyLocationAnalyticsDataSource(),
+            ]);
 
   /// Формирует отчёт по запросу за период [start .. end]
   /// и сравнивает ключевые показатели с предыдущим интервалом той же длины.
@@ -110,8 +272,9 @@ class AnalyticsService {
     final currentEvents = results[0];
     final previousEvents = results[1];
 
-    final daysCount =
-        (normalizedEnd.difference(normalizedStart).inHours / 24).ceil().clamp(1, 366);
+    final daysCount = (normalizedEnd.difference(normalizedStart).inHours / 24)
+        .ceil()
+        .clamp(1, 366);
 
     final currentScreen = _calculateScreenTime(
       currentEvents,
@@ -332,16 +495,13 @@ class AnalyticsService {
         case 'geofence_enter':
         case 'geofence_exit':
           zoneEvents++;
+          break;
+        case 'geofence_dwell':
           if (ev.durationSec > 0) {
             zoneTimeSec += ev.durationSec;
             final zoneName = ev.meta['zoneName']?.toString() ?? 'Геозона';
             byZone[zoneName] = (byZone[zoneName] ?? 0) + ev.durationSec;
           }
-          break;
-        case 'geofence_dwell':
-          zoneTimeSec += ev.durationSec;
-          final zoneName = ev.meta['zoneName']?.toString() ?? 'Геозона';
-          byZone[zoneName] = (byZone[zoneName] ?? 0) + ev.durationSec;
           break;
       }
     }

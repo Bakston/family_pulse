@@ -1,9 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../child/screens/child_analytics_screen.dart';
+
 class ChildDeviceStatsCard extends StatelessWidget {
   final bool isOnline;
   final String lastResponseText;
   final String protectionStatus;
+  final String? childId;
+  final String? childName;
   final VoidCallback? onTap;
   final VoidCallback? onOpenAnalytics;
   final String analyticsButtonLabel;
@@ -13,6 +17,8 @@ class ChildDeviceStatsCard extends StatelessWidget {
     required this.isOnline,
     required this.lastResponseText,
     this.protectionStatus = 'Активны',
+    this.childId,
+    this.childName,
     this.onTap,
     this.onOpenAnalytics,
     this.analyticsButtonLabel = 'Аналитика и отчёты',
@@ -23,9 +29,23 @@ class ChildDeviceStatsCard extends StatelessWidget {
       onOpenAnalytics!();
       return;
     }
+
+    final resolvedChildId = childId?.trim() ?? '';
+    if (resolvedChildId.isNotEmpty) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ChildAnalyticsScreen(
+            childId: resolvedChildId,
+            childName: childName?.trim() ?? '',
+          ),
+        ),
+      );
+      return;
+    }
+
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Экран аналитики будет подключён на следующем шаге'),
+        content: Text('Не указан идентификатор профиля для аналитики'),
       ),
     );
   }
