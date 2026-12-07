@@ -194,6 +194,124 @@ class LegacyLocationAnalyticsDataSource implements AnalyticsDataSource {
   }
 }
 
+class LegacyTasksAnalyticsDataSource implements AnalyticsDataSource {
+  final FirebaseDatabase _database;
+
+  LegacyTasksAnalyticsDataSource({FirebaseDatabase? database})
+      : _database = database ?? FirebaseDatabase.instance;
+
+  @override
+  Future<List<AnalyticsEvent>> fetchEvents({
+    required String childId,
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    if (childId.trim().isEmpty) return const [];
+
+    try {
+      final childRef = _database.ref('children/$childId');
+      final events = <AnalyticsEvent>[];
+
+      final historySnap = await childRef.child('taskHistory').get();
+      if (historySnap.exists && historySnap.value is Map) {
+        final rawMap = Map<dynamic, dynamic>.from(historySnap.value as Map);
+        rawMap.forEach((key, val) {
+          if (val is! Map) return;
+          if (val['isGoal'] == true) return;
+
+          final finishedAt =
+              int.tryParse(val['finishedAt']?.toString() ?? '0') ?? 0;
+          if (finishedAt <= 0) return;
+
+          final dt = DateTime.fromMillisecondsSinceEpoch(finishedAt);
+          if (dt.isBefore(start) || dt.isAfter(end)) return;
+
+          final status = val['status']?.toString() ?? 'completed';
+          final title = val['title']?.toString() ?? 'Задание';
+          final points = int.tryParse(val['points']?.toString() ?? '0') ?? 0;
+
+          if (status == 'completed') {
+            events.add(
+              AnalyticsEvent(
+                id: 'rtdb_task_done_${childId}_$key',
+                childId: childId,
+                category: AnalyticsCategory.tasks,
+                type: 'task_completed',
+                timestamp: dt,
+                value: points.toDouble(),
+                meta: {
+                  'title': title,
+                  'points': points,
+                  'isLate': val['isLate'] == true,
+                  'source': 'taskHistory',
+                },
+              ),
+            );
+          } else if (status == 'failed' || status == 'penalty') {
+            events.add(
+              AnalyticsEvent(
+                id: 'rtdb_task_fail_${childId}_$key',
+                childId: childId,
+                category: AnalyticsCategory.tasks,
+                type: 'task_failed',
+                timestamp: dt,
+                value: points.toDouble(),
+                meta: {
+                  'title': title,
+                  'points': points,
+                  'reason': status,
+                  'source': 'taskHistory',
+                },
+              ),
+            );
+          }
+        });
+      }
+
+      final tasksSnap = await childRef.child('tasks').get();
+      if (tasksSnap.exists && tasksSnap.value is Map) {
+        final rawTasks = Map<dynamic, dynamic>.from(tasksSnap.value as Map);
+        rawTasks.forEach((key, val) {
+          if (val is! Map) return;
+          if (val['isGoal'] == true) return;
+
+          final createdAt =
+              int.tryParse(val['createdAt']?.toString() ?? '0') ?? 0;
+          if (createdAt <= 0) return;
+
+          final dt = DateTime.fromMillisecondsSinceEpoch(createdAt);
+          if (dt.isBefore(start) || dt.isAfter(end)) return;
+
+          events.add(
+            AnalyticsEvent(
+              id: 'rtdb_task_created_${childId}_$key',
+              childId: childId,
+              category: AnalyticsCategory.tasks,
+              type: 'task_created',
+              timestamp: dt,
+              meta: {
+                'title': val['title']?.toString() ?? 'Задание',
+                'isDaily': val['isDaily'] == true,
+                'source': 'tasks',
+              },
+            ),
+          );
+        });
+      }
+
+      events.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      return events;
+    } catch (e, st) {
+      AppLogService.error(
+        'LEGACY_TASKS_ANALYTICS',
+        'Ошибка чтения истории задач для аналитики ($childId): $e',
+        st,
+      );
+      return const [];
+    }
+  }
+}
+
 class CompositeAnalyticsDataSource implements AnalyticsDataSource {
   final List<AnalyticsDataSource> _sources;
 
@@ -232,6 +350,7 @@ class AnalyticsService {
             CompositeAnalyticsDataSource([
               FirebaseAnalyticsDataSource(),
               LegacyLocationAnalyticsDataSource(),
+              LegacyTasksAnalyticsDataSource(),
             ]);
 
   /// Формирует отчёт по запросу за период [start .. end]
