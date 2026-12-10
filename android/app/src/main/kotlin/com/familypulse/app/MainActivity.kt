@@ -578,6 +578,13 @@ class MainActivity : FlutterFragmentActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == VPN_REQUEST_CODE) {
             val granted = resultCode == Activity.RESULT_OK
+            if (granted) {
+                val prefs = getSharedPreferences("family_pulse_native", Context.MODE_PRIVATE)
+                val enabled = prefs.getBoolean("web_filter_enabled", true)
+                if (enabled) {
+                    startVpnServiceWithAction(FamilyVpnService.ACTION_START)
+                }
+            }
             pendingVpnResult?.success(granted)
             pendingVpnResult = null
         }

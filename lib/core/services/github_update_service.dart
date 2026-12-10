@@ -9,6 +9,25 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_theme.dart';
+import 'app_log_service.dart';
+
+enum UpdateActivityStage {
+  idle,
+  downloading,
+  installing,
+}
+
+class UpdateActivityState {
+  final UpdateActivityStage stage;
+  final double? progress; // 0.0 .. 1.0, null если размер неизвестен или идёт установка
+
+  const UpdateActivityState({
+    this.stage = UpdateActivityStage.idle,
+    this.progress,
+  });
+
+  static const idleState = UpdateActivityState(stage: UpdateActivityStage.idle);
+}
 
 class GithubUpdateService {
   static const String owner = 'Bakston';
@@ -25,9 +44,32 @@ class GithubUpdateService {
   static const String _prefTotalBytesKey = 'pending_update_total_bytes';
   static const String _prefCompletedKey = 'pending_update_completed';
 
+  static const String _logTag = 'GithubUpdate';
+
+  static final ValueNotifier<UpdateActivityState> activityNotifier =
+      ValueNotifier<UpdateActivityState>(UpdateActivityState.idleState);
+
   static String? _activeDownloadVersion;
   static BuildContext? _latestContext;
   static bool _isInstallSheetOpen = false;
+
+  static void _setDownloading(double? progress) {
+    activityNotifier.value = UpdateActivityState(
+      stage: UpdateActivityStage.downloading,
+      progress: progress?.clamp(0.0, 1.0),
+    );
+  }
+
+  static void _setInstalling() {
+    activityNotifier.value = const UpdateActivityState(
+      stage: UpdateActivityStage.installing,
+      progress: null,
+    );
+  }
+
+  static void _resetActivity() {
+    activityNotifier.value = UpdateActivityState.idleState;
+  }
 
   /// Возвращает путь в каталоге updates external-files-path name="updates" path="updates/".
   static Future<File> _getTargetApkFile() async {
@@ -36,7 +78,9 @@ class GithubUpdateService {
       baseDirPath = await _adminChannel.invokeMethod<String>(
         'getUpdateDirectoryPath',
       );
-    } catch (_) {}
+    } catch (e, st) {
+      AppLogService.error(_logTag, 'getUpdateDirectoryPath: $e', st);
+    }
 
     final Directory dir = Directory(
       (baseDirPath != null && baseDirPath.isNotEmpty)
@@ -75,6 +119,10 @@ class GithubUpdateService {
 
     final packageInfo = await PackageInfo.fromPlatform();
     final String currentVer = packageInfo.version;
+    AppLogService.info(
+      _logTag,
+      'Проверка обновлений (текущая: $currentVer, silent=$silent)',
+    );
 
     final url = Uri.parse(
       'https://api.github.com/repos/$owner/$repo/releases/latest',
@@ -122,6 +170,10 @@ class GithubUpdateService {
         if (cleanLatest.isNotEmpty &&
             cleanLatest != cleanCurrent &&
             downloadUrl != null) {
+          AppLogService.info(
+            _logTag,
+            'Найдена новая версия $cleanLatest (текущая: $cleanCurrent)',
+          );
           final prefs = await SharedPreferences.getInstance();
           final savedVer = prefs.getString(_prefVersionKey);
           final isCompleted = prefs.getBool(_prefCompletedKey) ?? false;
@@ -151,8 +203,16 @@ class GithubUpdateService {
           if (targetContext == null || !targetContext.mounted) return;
 
           if (readyToInstall) {
+            AppLogService.info(
+              _logTag,
+              'APK v$cleanLatest готов к установке ($currentSize Б)',
+            );
             _showReadyToInstallSheet(targetContext, cleanLatest, apkFile);
           } else if (_activeDownloadVersion == cleanLatest) {
+            AppLogService.info(
+              _logTag,
+              'Версия $cleanLatest уже скачивается в фоне',
+            );
             if (!silent) {
               ScaffoldMessenger.of(targetContext).showSnackBar(
                 SnackBar(
@@ -173,6 +233,10 @@ class GithubUpdateService {
             );
           }
         } else {
+          AppLogService.info(
+            _logTag,
+            'Установлена актуальная версия ($currentVer)',
+          );
           if (!silent && context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
@@ -182,21 +246,20 @@ class GithubUpdateService {
           }
         }
       } else {
-        if (response.statusCode == 403) {
-          debugPrint('GithubUpdateService: HTTP 403 -> ${response.body}');
-        }
+        final msg = _formatHttpErrorMessage(response.statusCode, response.body);
+        AppLogService.error(
+          _logTag,
+          'HTTP ${response.statusCode}: ${response.body}',
+        );
         final targetContext = context.mounted ? context : _latestContext;
         if (!silent && targetContext != null && targetContext.mounted) {
           ScaffoldMessenger.of(targetContext).showSnackBar(
-            SnackBar(
-              content: Text(
-                _formatHttpErrorMessage(response.statusCode, response.body),
-              ),
-            ),
+            SnackBar(content: Text(msg)),
           );
         }
       }
-    } catch (e) {
+    } catch (e, st) {
+      AppLogService.error(_logTag, 'Ошибка проверки обновления: $e', st);
       final targetContext = context.mounted ? context : _latestContext;
       if (!silent && targetContext != null && targetContext.mounted) {
         ScaffoldMessenger.of(targetContext).showSnackBar(
@@ -502,11 +565,16 @@ class GithubUpdateService {
   ) async {
     if (_activeDownloadVersion == version) return;
     _activeDownloadVersion = version;
+    _setDownloading(null);
 
     final packageInfo = await PackageInfo.fromPlatform();
     final prefs = await SharedPreferences.getInstance();
     final File apkFile = await _getTargetApkFile();
     int existingBytes = await apkFile.exists() ? await apkFile.length() : 0;
+    AppLogService.info(
+      _logTag,
+      'Старт загрузки APK v$version (уже скачано: $existingBytes Б)',
+    );
 
     final http.Client client = http.Client();
     try {
@@ -542,6 +610,11 @@ class GithubUpdateService {
           await prefs.setInt(_prefTotalBytesKey, totalBytes);
         }
 
+        int receivedBytes = existingBytes;
+        if (totalBytes > 0) {
+          _setDownloading(receivedBytes / totalBytes);
+        }
+
         final sink = apkFile.openWrite(
           mode: isPartial ? FileMode.append : FileMode.write,
         );
@@ -549,6 +622,10 @@ class GithubUpdateService {
         try {
           await for (final chunk in streamedResponse.stream) {
             sink.add(chunk);
+            receivedBytes += chunk.length;
+            if (totalBytes > 0) {
+              _setDownloading(receivedBytes / totalBytes);
+            }
           }
         } finally {
           await sink.flush();
@@ -557,12 +634,22 @@ class GithubUpdateService {
 
         await prefs.setString(_prefVersionKey, version);
         await prefs.setBool(_prefCompletedKey, true);
+        _resetActivity();
+        AppLogService.info(
+          _logTag,
+          'APK v$version загружен ($receivedBytes Б) -> ${apkFile.path}',
+        );
 
         final targetContext = context.mounted ? context : _latestContext;
         if (targetContext != null && targetContext.mounted) {
           _showReadyToInstallSheet(targetContext, version, apkFile);
         }
       } else {
+        _resetActivity();
+        AppLogService.error(
+          _logTag,
+          'Ошибка загрузки APK v$version: HTTP ${streamedResponse.statusCode}',
+        );
         final targetContext = context.mounted ? context : _latestContext;
         if (targetContext != null && targetContext.mounted) {
           ScaffoldMessenger.of(targetContext).showSnackBar(
@@ -574,7 +661,9 @@ class GithubUpdateService {
           );
         }
       }
-    } catch (e) {
+    } catch (e, st) {
+      _resetActivity();
+      AppLogService.error(_logTag, 'Ошибка загрузки v$version: $e', st);
       final targetContext = context.mounted ? context : _latestContext;
       if (targetContext != null && targetContext.mounted) {
         ScaffoldMessenger.of(targetContext)
@@ -592,11 +681,14 @@ class GithubUpdateService {
     BuildContext context,
     File apkFile,
   ) async {
+    _setInstalling();
+    AppLogService.info(_logTag, 'Запуск установщика: ${apkFile.path}');
     try {
       final bool? started = await _adminChannel.invokeMethod<bool>(
         'installOwnUpdateApk',
         {'filePath': apkFile.path},
       );
+      AppLogService.info(_logTag, 'installOwnUpdateApk вернул: $started');
       final targetContext = context.mounted ? context : _latestContext;
       if (started == false && targetContext != null && targetContext.mounted) {
         ScaffoldMessenger.of(targetContext).showSnackBar(
@@ -607,13 +699,20 @@ class GithubUpdateService {
           ),
         );
       }
-    } catch (e) {
+    } catch (e, st) {
+      AppLogService.error(_logTag, 'Ошибка запуска установщика: $e', st);
       final targetContext = context.mounted ? context : _latestContext;
       if (targetContext != null && targetContext.mounted) {
         ScaffoldMessenger.of(targetContext).showSnackBar(
           SnackBar(content: Text('Не удалось запустить установщик: $e')),
         );
       }
+    } finally {
+      Future<void>.delayed(const Duration(seconds: 4), () {
+        if (activityNotifier.value.stage == UpdateActivityStage.installing) {
+          _resetActivity();
+        }
+      });
     }
   }
 }

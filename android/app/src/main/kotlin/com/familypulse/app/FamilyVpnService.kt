@@ -30,13 +30,9 @@ class FamilyVpnService : VpnService() {
         private const val CHANNEL_ID = "family_pulse_vpn_channel"
         private const val NOTIFICATION_ID = 4041
 
-        // Виртуальный DNS-адрес внутри VPN-туннеля (перехватываем только пакеты на него)
         private const val VPN_ADDRESS = "10.111.222.1"
         private const val VPN_DNS = "10.111.222.2"
 
-        // Апстрим DNS-серверы:
-        // 94.140.14.15 — AdGuard Family DNS (блокирует 18+, казино, вредоносные сайты + SafeSearch)
-        // 77.88.8.8 — Яндекс.DNS Базовый (если фильтрация 18+ отключена, но работают чёрный/белый списки)
         private const val UPSTREAM_FAMILY_DNS = "94.140.14.15"
         private const val UPSTREAM_STANDARD_DNS = "77.88.8.8"
 
@@ -53,7 +49,7 @@ class FamilyVpnService : VpnService() {
     private var filterEnabled: Boolean = true
 
     @Volatile
-    private var filterMode: String = "blacklist" // "blacklist" или "whitelist"
+    private var filterMode: String = "blacklist"
 
     @Volatile
     private var blockAdult: Boolean = true
@@ -70,7 +66,7 @@ class FamilyVpnService : VpnService() {
                 stopVpn()
                 return START_NOT_STICKY
             }
-            ACTION_RELOAD_RULES -> {
+            ACTION_RELOAD_RULES, ACTION_START, null -> {
                 loadRulesFromPrefs()
                 if (!filterEnabled) {
                     stopVpn()
@@ -97,7 +93,7 @@ class FamilyVpnService : VpnService() {
 
     private fun loadRulesFromPrefs() {
         val prefs = getSharedPreferences("family_pulse_native", Context.MODE_PRIVATE)
-        filterEnabled = prefs.getBoolean("web_filter_enabled", false)
+        filterEnabled = prefs.getBoolean("web_filter_enabled", true)
         filterMode = prefs.getString("web_filter_mode", "blacklist") ?: "blacklist"
         blockAdult = prefs.getBoolean("web_filter_block_adult", true)
 
@@ -131,7 +127,6 @@ class FamilyVpnService : VpnService() {
                 .setSession("FamilyPulse Web Filter")
                 .addAddress(VPN_ADDRESS, 32)
                 .addDnsServer(VPN_DNS)
-                // Маршрутизируем ТОЛЬКО DNS-запросы к виртуальному DNS (весь остальной трафик идёт напрямую!)
                 .addRoute(VPN_DNS, 32)
                 .setMtu(1500)
 
@@ -139,7 +134,6 @@ class FamilyVpnService : VpnService() {
                 builder.setMetered(false)
             }
 
-            // Исключаем само приложение FamilyPulse из VPN, чтобы Firebase всегда имел прямой доступ
             try {
                 builder.addDisallowedApplication(packageName)
             } catch (e: Exception) {
@@ -200,13 +194,13 @@ class FamilyVpnService : VpnService() {
         if (ipPacket.size < 28) return
 
         val version = (ipPacket[0].toInt() shr 4) and 0x0F
-        if (version != 4) return // Обрабатываем IPv4 DNS-пакеты
+        if (version != 4) return
 
         val ipHeaderLen = (ipPacket[0].toInt() and 0x0F) * 4
         if (ipPacket.size < ipHeaderLen + 8) return
 
         val protocol = ipPacket[9].toInt() and 0xFF
-        if (protocol != 17) return // 17 = UDP
+        if (protocol != 17) return
 
         val srcIp = ipPacket.copyOfRange(12, 16)
         val dstIp = ipPacket.copyOfRange(16, 20)
@@ -216,7 +210,7 @@ class FamilyVpnService : VpnService() {
         val dstPort = ((ipPacket[ipHeaderLen + 2].toInt() and 0xFF) shl 8) or
                 (ipPacket[ipHeaderLen + 3].toInt() and 0xFF)
 
-        if (dstPort != 53) return // Только DNS-порт 53
+        if (dstPort != 53) return
 
         val dnsPayloadOffset = ipHeaderLen + 8
         val dnsPayloadLength = ipPacket.size - dnsPayloadOffset
@@ -254,7 +248,6 @@ class FamilyVpnService : VpnService() {
         val domain = normalizeDomain(rawDomain)
         if (domain.isEmpty()) return false
 
-        // Всегда пропускаем служебные домены Google/Firebase/RuStore для работы самого приложения
         if (domain.endsWith("googleapis.com") ||
             domain.endsWith("firebaseio.com") ||
             domain.endsWith("gstatic.com") ||
@@ -264,13 +257,11 @@ class FamilyVpnService : VpnService() {
         }
 
         return if (filterMode == "whitelist") {
-            // В режиме белого списка разрешены только домены из allowedDomains (и их поддомены)
             val isAllowed = allowedDomains.any { allowed ->
                 domain == allowed || domain.endsWith(".$allowed")
             }
             !isAllowed
         } else {
-            // В режиме чёрного списка блокируем домены из blockedDomains (и их поддомены)
             blockedDomains.any { blocked ->
                 domain == blocked || domain.endsWith(".$blocked")
             }
@@ -279,7 +270,7 @@ class FamilyVpnService : VpnService() {
 
     private fun extractDomainName(dnsPacket: ByteArray): String? {
         try {
-            var pos = 12 // Пропускаем 12-байтный DNS-заголовок
+            var pos = 12
             val labels = mutableListOf<String>()
             while (pos < dnsPacket.size) {
                 val len = dnsPacket[pos].toInt() and 0xFF
@@ -299,7 +290,6 @@ class FamilyVpnService : VpnService() {
     private fun buildNxDomainResponse(query: ByteArray): ByteArray {
         val resp = query.copyOf()
         if (resp.size >= 4) {
-            // QR = 1 (ответ), RD = 1, RCODE = 3 (NXDOMAIN — домен не существует)
             resp[2] = ((resp[2].toInt() or 0x80) and 0xFF).toByte()
             resp[3] = ((resp[3].toInt() and 0xF0) or 0x03).toByte()
         }
@@ -310,7 +300,7 @@ class FamilyVpnService : VpnService() {
         var socket: DatagramSocket? = null
         try {
             socket = DatagramSocket()
-            protect(socket) // Защищаем сокет от попадания обратно в VPN-туннель
+            protect(socket)
             socket.soTimeout = 4000
 
             val upstreamIp = if (blockAdult) UPSTREAM_FAMILY_DNS else UPSTREAM_STANDARD_DNS
@@ -341,27 +331,24 @@ class FamilyVpnService : VpnService() {
         val totalLength = 20 + udpLength
         val buffer = ByteBuffer.allocate(totalLength)
 
-        // IPv4 Header (20 байт)
-        buffer.put(0x45.toByte()) // Version 4, IHL 5
-        buffer.put(0x00.toByte()) // TOS
+        buffer.put(0x45.toByte())
+        buffer.put(0x00.toByte())
         buffer.putShort(totalLength.toShort())
-        buffer.putShort(0x0000.toShort()) // Identification
-        buffer.putShort(0x4000.toShort()) // Flags (Don't Fragment)
-        buffer.put(64.toByte()) // TTL
-        buffer.put(17.toByte()) // Protocol UDP
-        buffer.putShort(0x0000.toShort()) // Checksum placeholder
+        buffer.putShort(0x0000.toShort())
+        buffer.putShort(0x4000.toShort())
+        buffer.put(64.toByte())
+        buffer.put(17.toByte())
+        buffer.putShort(0x0000.toShort())
         buffer.put(srcIp)
         buffer.put(dstIp)
 
-        // Считаем контрольную сумму IPv4 заголовка
         val ipChecksum = calculateIpChecksum(buffer.array(), 0, 20)
         buffer.putShort(10, ipChecksum)
 
-        // UDP Header (8 байт)
         buffer.putShort(srcPort.toShort())
         buffer.putShort(dstPort.toShort())
         buffer.putShort(udpLength.toShort())
-        buffer.putShort(0x0000.toShort()) // UDP checksum (опционально для IPv4 = 0)
+        buffer.putShort(0x0000.toShort())
         buffer.put(udpPayload)
 
         return buffer.array()

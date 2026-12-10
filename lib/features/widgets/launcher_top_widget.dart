@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import '../../core/app_theme.dart';
+import '../../core/services/github_update_service.dart';
 
 class LauncherTopWidget extends StatelessWidget {
   final String childName;
@@ -147,9 +148,9 @@ class _ChildAvatarTile extends StatelessWidget {
     final gradientColors = isGirl
         ? const [Color(0xFFFF4D94), Color(0xFFB83280)]
         : const [Color(0xFF2563EB), Color(0xFF00B4D8)];
-    final ringColor = isGirl
-        ? const Color(0xFFFF2A85).withValues(alpha: 0.45)
-        : const Color(0xFF3B82F6).withValues(alpha: 0.45);
+    final idleRingColor = isGirl
+        ? const Color(0xFFFF2A85).withValues(alpha: 0.55)
+        : const Color(0xFF3B82F6).withValues(alpha: 0.65);
 
     final rawSource = (avatarSource ?? '').trim();
     final isHttpUrl =
@@ -157,9 +158,9 @@ class _ChildAvatarTile extends StatelessWidget {
     final Uint8List? memoryBytes =
         isHttpUrl ? null : _tryDecodeBase64(rawSource);
 
-    Widget avatarContent;
+    Widget baseAvatarContent;
     if (memoryBytes != null) {
-      avatarContent = Image.memory(
+      baseAvatarContent = Image.memory(
         memoryBytes,
         fit: BoxFit.cover,
         gaplessPlayback: true,
@@ -169,7 +170,7 @@ class _ChildAvatarTile extends StatelessWidget {
         ),
       );
     } else if (isHttpUrl) {
-      avatarContent = Image.network(
+      baseAvatarContent = Image.network(
         rawSource,
         fit: BoxFit.cover,
         gaplessPlayback: true,
@@ -179,26 +180,109 @@ class _ChildAvatarTile extends StatelessWidget {
         ),
       );
     } else {
-      avatarContent = _buildFallback(
+      baseAvatarContent = _buildFallback(
         initial: initial,
         gradientColors: gradientColors,
       );
     }
+
+    const double outerSize = 52;
+    const double innerSize = 44;
 
     return Tooltip(
       message: 'Удерживайте для входа родителя',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onLongPress: onLongPress,
-        child: Container(
-          width: 52,
-          height: 52,
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: ringColor, width: 2),
-          ),
-          child: ClipOval(child: avatarContent),
+        child: ValueListenableBuilder<UpdateActivityState>(
+          valueListenable: GithubUpdateService.activityNotifier,
+          builder: (context, activity, _) {
+            final isDownloading =
+                activity.stage == UpdateActivityStage.downloading;
+            final isInstalling =
+                activity.stage == UpdateActivityStage.installing;
+            final isActive = isDownloading || isInstalling;
+
+            final ringColor = switch (activity.stage) {
+              UpdateActivityStage.idle => idleRingColor,
+              UpdateActivityStage.downloading => const Color(0xFF3B82F6),
+              UpdateActivityStage.installing => const Color(0xFF16A34A),
+            };
+
+            final trackColor = isActive
+                ? ringColor.withValues(alpha: 0.20)
+                : Colors.transparent;
+
+            final double? progressValue = switch (activity.stage) {
+              UpdateActivityStage.idle => 1.0,
+              UpdateActivityStage.downloading => activity.progress,
+              UpdateActivityStage.installing => null,
+            };
+
+            Widget centerContent;
+            if (isDownloading) {
+              centerContent = Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.download_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              );
+            } else if (isInstalling) {
+              centerContent = Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF16A34A), Color(0xFF15803D)],
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.install_mobile_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              );
+            } else {
+              centerContent = baseAvatarContent;
+            }
+
+            return SizedBox(
+              width: outerSize,
+              height: outerSize,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  SizedBox(
+                    width: outerSize,
+                    height: outerSize,
+                    child: CircularProgressIndicator(
+                      value: progressValue,
+                      strokeWidth: isActive ? 3.2 : 2.2,
+                      color: ringColor,
+                      backgroundColor: trackColor,
+                    ),
+                  ),
+                  ClipOval(
+                    child: SizedBox(
+                      width: innerSize,
+                      height: innerSize,
+                      child: centerContent,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );

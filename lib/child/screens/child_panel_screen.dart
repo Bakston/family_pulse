@@ -6,20 +6,25 @@ import 'package:device_apps_ng/device_apps_ng.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/models/child_companion.dart';
 import '../../core/services/location_service.dart';
 import '../../core/services/app_control_service.dart';
 import '../../core/services/chat_notification_service.dart';
+import '../../core/services/companion_service.dart';
 import '../../core/services/daily_tasks_service.dart';
 import '../../core/services/family_chat_service.dart';
 import '../../core/services/github_update_service.dart';
 import '../../core/services/launcher_storage_service.dart';
 import '../../core/services/web_filter_service.dart';
 import '../../features/chat/family_chat_screen.dart';
+import '../../features/widgets/child_parent_options_sheet.dart';
+import '../../features/widgets/child_permissions_sheet.dart';
+import '../../features/widgets/companion_home_widget.dart';
+import '../../features/widgets/companion_onboarding_sheet.dart';
 import '../../features/widgets/launcher_dock_section.dart';
 import '../../features/widgets/launcher_grid_section.dart';
 import '../../features/widgets/launcher_top_widget.dart';
 import '../../features/auth/initial_session_wrapper.dart';
-import 'child_permissions_screen.dart';
 import 'child_tasks_screen.dart';
 import 'launcher_layout.dart';
 
@@ -99,7 +104,7 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
     }
   }
 
-  Future<void> _refreshDefaultLauncherState() async {
+  Future<bool> _checkDefaultLauncherValue() async {
     bool isLauncher = false;
     try {
       isLauncher = await AppControlService.adminChannel
@@ -112,6 +117,11 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
     } else {
       _isDefaultLauncher = isLauncher;
     }
+    return isLauncher;
+  }
+
+  Future<void> _refreshDefaultLauncherState() async {
+    await _checkDefaultLauncherValue();
 
     if (_childId.isNotEmpty) {
       try {
@@ -294,7 +304,7 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
     }
   }
 
-  Future<void> _ensureServicesRunning() async {
+  Future<void> _ensureServicesRunning({bool forceWebFilter = false}) async {
     if (_childId.isEmpty) return;
 
     if (!LocationService.isTracking) {
@@ -307,9 +317,10 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
       final snap =
           await FirebaseDatabase.instance.ref('children/$_childId').get();
       if (snap.exists && snap.value is Map) {
+        final childMap = Map<dynamic, dynamic>.from(snap.value as Map);
         await WebFilterService.syncFromChildData(
-          Map<dynamic, dynamic>.from(snap.value as Map),
-          force: true,
+          childMap,
+          force: forceWebFilter,
         );
       }
     } catch (_) {}
@@ -462,6 +473,32 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
           childName: currentName,
           gender: currentGender,
         ),
+      ),
+    );
+  }
+
+  Future<void> _onCompanionWidgetTap({
+    required ChildCompanion? companion,
+    required String currentName,
+    required DateTime? birthDate,
+  }) async {
+    if (_childId.isEmpty) return;
+
+    if (companion == null) {
+      final created = await CompanionOnboardingSheet.show(
+        context: context,
+        childId: _childId,
+        childName: currentName,
+        initialBirthDate: birthDate,
+      );
+      if (!created || !mounted) return;
+    }
+
+    if (!mounted) return;
+    // Переход на Экран компаньона (Этап 4)
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Экран компаньона будет подключён на следующем этапе'),
       ),
     );
   }
@@ -737,160 +774,78 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
   }
 
   void _showParentOptionsSheet() {
-    showModalBottomSheet(
+    ChildParentOptionsSheet.show(
       context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const Text(
-                'Настройки устройства ребёнка',
-                style: TextStyle(
-                  fontFamily: AppTheme.fontFamily,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 10),
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.home_filled, color: Colors.deepPurple),
-                title: const Text(
-                  'Рабочий экран по умолчанию',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  _isDefaultLauncher
-                      ? 'Сейчас активен лаунчер'
-                      : 'Выберите лаунчер по умолчанию в настройках',
-                ),
-                onTap: () async {
-                  Navigator.pop(sheetContext);
-                  await AppControlService.adminChannel
-                      .invokeMethod('requestDefaultLauncher');
-                },
-              ),
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.verified_user, color: Colors.blue),
-                title: const Text(
-                  'Проверить системные разрешения',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => ChildPermissionsScreen(
-                        childName: widget.childName,
-                      ),
-                    ),
-                  );
-                },
-              ),
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.lock_open, color: Colors.orange),
-                title: const Text(
-                  'Разблокировать настройки на 5 минут',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                onTap: () async {
-                  Navigator.pop(sheetContext);
-                  _manual5MinBypassActive = true;
-                  Future.delayed(const Duration(minutes: 5), () {
-                    _manual5MinBypassActive = false;
-                  });
-                  await AppControlService.adminChannel.invokeMethod(
-                    'setParentBypass',
-                    {'minutes': 5},
-                  );
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Доступ к настройкам устройства открыт на 5 минут',
-                      ),
-                      backgroundColor: Colors.green,
-                    ),
-                  );
-                },
-              ),
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.system_update, color: Colors.green),
-                title: const Text(
-                  'Проверить обновления приложения',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  GithubUpdateService.checkForUpdates(context, silent: false);
-                },
-              ),
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.link_off, color: Colors.red),
-                title: const Text(
-                  'Отвязать устройство ребёнка',
-                  style: TextStyle(
-                    color: Colors.red,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                onTap: () async {
-                  Navigator.pop(sheetContext);
-                  await ChatNotificationService.stopListening();
-                  await LocationService.stopTracking();
-                  await WebFilterService.stopFilter();
-                  if (_childId.isNotEmpty) {
-                    await FirebaseDatabase.instance
-                        .ref('children/$_childId')
-                        .update({
-                      'isLinked': false,
-                      'lastSeen': 0,
-                    });
-                  }
-                  await AppControlService.adminChannel.invokeMethod(
-                    'setSetupCompleted',
-                    {'completed': false},
-                  );
-                  final prefs = await SharedPreferences.getInstance();
-                  await prefs.remove('user_type');
-                  await prefs.remove('saved_child_id');
-                  await prefs.remove('saved_child_name');
-                  await prefs.remove('saved_child_gender');
-
-                  if (!mounted) return;
-                  Navigator.pushAndRemoveUntil(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const InitialSessionWrapper(),
-                    ),
-                    (route) => false,
-                  );
-                },
-              ),
-            ],
+      childName: widget.childName,
+      initialIsDefaultLauncher: _isDefaultLauncher,
+      initialBypassActive: _manual5MinBypassActive,
+      onRefreshDefaultLauncher: _checkDefaultLauncherValue,
+      onRequestDefaultLauncher: () async {
+        await AppControlService.adminChannel
+            .invokeMethod('requestDefaultLauncher');
+      },
+      onOpenPermissions: () async {
+        await ChildPermissionsSheet.show(
+          context: context,
+          childName: widget.childName,
+          onCompleted: () {
+            unawaited(_ensureServicesRunning(forceWebFilter: true));
+          },
+        );
+      },
+      onEnable5MinBypass: () async {
+        _manual5MinBypassActive = true;
+        Future.delayed(const Duration(minutes: 5), () {
+          _manual5MinBypassActive = false;
+        });
+        await AppControlService.adminChannel.invokeMethod(
+          'setParentBypass',
+          {'minutes': 5},
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Доступ к настройкам устройства открыт на 5 минут',
+            ),
+            backgroundColor: Colors.green,
           ),
-        ),
-      ),
+        );
+      },
+      onCheckUpdates: () async {
+        GithubUpdateService.checkForUpdates(context, silent: false);
+      },
+      onUnlinkChild: () async {
+        await ChatNotificationService.stopListening();
+        await LocationService.stopTracking();
+        await WebFilterService.stopFilter();
+        if (_childId.isNotEmpty) {
+          await FirebaseDatabase.instance
+              .ref('children/$_childId')
+              .update({
+            'isLinked': false,
+            'lastSeen': 0,
+          });
+        }
+        await AppControlService.adminChannel.invokeMethod(
+          'setSetupCompleted',
+          {'completed': false},
+        );
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove('user_type');
+        await prefs.remove('saved_child_id');
+        await prefs.remove('saved_child_name');
+        await prefs.remove('saved_child_gender');
+
+        if (!mounted) return;
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const InitialSessionWrapper(),
+          ),
+          (route) => false,
+        );
+      },
     );
   }
 
@@ -932,6 +887,16 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
                     childData['avatar'])
                 ?.toString();
             final parentUid = childData['parentUid']?.toString() ?? '';
+            final birthDate =
+                CompanionService.extractBirthDateFromChildMap(childData);
+
+            ChildCompanion? companion;
+            if (childData['companion'] is Map) {
+              companion = ChildCompanion.fromMap(
+                Map<dynamic, dynamic>.from(childData['companion'] as Map),
+                birthDate: birthDate,
+              );
+            }
 
             int newTasksCount = 0;
             int activeTasksCount = 0;
@@ -962,10 +927,11 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
             }
 
             if (_childId.isNotEmpty && childData.isNotEmpty) {
-              final webFilterSig = childData['webFilter']?.toString() ?? '';
+              final webFilterSig =
+                  WebFilterService.buildWebFilterSignature(childData);
               if (webFilterSig != _lastAppliedWebFilterSignature) {
                 _lastAppliedWebFilterSignature = webFilterSig;
-                WebFilterService.syncFromChildData(childData);
+                unawaited(WebFilterService.syncFromChildData(childData));
               }
             }
 
@@ -1052,6 +1018,18 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
                                     ),
                                     onAvatarLongPress: () =>
                                         _showParentAccessDialog(parentUid),
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(12, 0, 12, 6),
+                                child: CompanionHomeWidget(
+                                  companion: companion,
+                                  onTap: () => _onCompanionWidgetTap(
+                                    companion: companion,
+                                    currentName: currentName,
+                                    birthDate: birthDate,
                                   ),
                                 ),
                               ),

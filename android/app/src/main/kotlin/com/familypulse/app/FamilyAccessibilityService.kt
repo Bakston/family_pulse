@@ -59,23 +59,27 @@ class FamilyAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val eventType = event?.eventType ?: return
+        if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        ) {
+            return
+        }
+
         val pkg = event.packageName?.toString() ?: return
         val cls = event.className?.toString() ?: ""
 
         if (pkg == "com.android.systemui") return
 
-        currentForegroundPkg = pkg
-        currentForegroundCls = cls
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            currentForegroundPkg = pkg
+            currentForegroundCls = cls
+        }
 
         if (pkg == packageName) return
         evaluateAndEnforce(pkg, cls, forceImmediate = false)
     }
 
-    /**
-     * Вызывается мгновенно при обновлении списка blocked_packages из Firebase/Dart,
-     * чтобы закрыть приложение, даже если ребёнок прямо сейчас в нём находится.
-     */
     fun enforceProtectionNow() {
         val pkg = currentForegroundPkg
         val cls = currentForegroundCls
@@ -113,7 +117,7 @@ class FamilyAccessibilityService : AccessibilityService() {
 
         if (!isSystemRestricted && !isAppBlockedByParent) return
 
-        if (!forceImmediate && pkg == lastBlockedPkg && (nowMs - lastBlockedTime) < 600L) return
+        if (!forceImmediate && pkg == lastBlockedPkg && (nowMs - lastBlockedTime) < 400L) return
         lastBlockedPkg = pkg
         lastBlockedTime = nowMs
 
@@ -140,14 +144,32 @@ class FamilyAccessibilityService : AccessibilityService() {
                 startActivity(blockIntent)
             } else {
                 performGlobalAction(GLOBAL_ACTION_HOME)
+                if (pkg == "com.android.settings" || pkg == "com.miui.securitycenter") {
+                    val returnIntent = Intent(this, MainActivity::class.java).apply {
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
+                    }
+                    try {
+                        startActivity(returnIntent)
+                    } catch (_: Exception) {}
+                }
             }
         } else {
             performGlobalAction(GLOBAL_ACTION_HOME)
             val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
             }
             if (launchIntent != null) {
-                startActivity(launchIntent)
+                try {
+                    startActivity(launchIntent)
+                } catch (_: Exception) {}
             }
         }
     }

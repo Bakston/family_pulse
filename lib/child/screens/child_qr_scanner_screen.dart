@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../core/app_theme.dart';
-import 'child_permissions_screen.dart';
+import '../../features/widgets/child_permissions_sheet.dart';
+import 'child_panel_screen.dart';
 
 class ChildQrScannerScreen extends StatefulWidget {
   const ChildQrScannerScreen({super.key});
@@ -48,6 +50,7 @@ class _ChildQrScannerScreenState extends State<ChildQrScannerScreen> {
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('user_type', 'child');
+      await prefs.setString('user_role', 'child');
       await prefs.setString('saved_child_id', trimmedId);
       await prefs.setString('saved_child_name', childName);
       await prefs.setString('saved_child_gender', gender);
@@ -57,7 +60,9 @@ class _ChildQrScannerScreenState extends State<ChildQrScannerScreen> {
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(
-          builder: (context) => ChildPermissionsScreen(childName: childName),
+          builder: (context) => _ChildPanelWithPermissionsSheet(
+            childName: childName,
+          ),
         ),
         (route) => false,
       );
@@ -148,5 +153,41 @@ class _ChildQrScannerScreenState extends State<ChildQrScannerScreen> {
         ],
       ),
     );
+  }
+}
+
+class _ChildPanelWithPermissionsSheet extends StatefulWidget {
+  final String childName;
+
+  const _ChildPanelWithPermissionsSheet({
+    required this.childName,
+  });
+
+  @override
+  State<_ChildPanelWithPermissionsSheet> createState() =>
+      _ChildPanelWithPermissionsSheetState();
+}
+
+class _ChildPanelWithPermissionsSheetState
+    extends State<_ChildPanelWithPermissionsSheet> {
+  bool _sheetShown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _sheetShown) return;
+      _sheetShown = true;
+      ChildPermissionsSheet.show(
+        context: context,
+        childName: widget.childName,
+        markSetupCompletedOnFinish: true,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ChildPanelScreen(childName: widget.childName);
   }
 }
