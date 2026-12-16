@@ -60,6 +60,14 @@ class _CompanionScreenState extends State<CompanionScreen> {
     setState(() => _soundEnabled = next);
   }
 
+  void _notifyBlocked(String message) {
+    unawaited(CompanionSoundService.play(CompanionSoundEffect.blocked));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
   void _refreshDialogue(
     ChildCompanion companion, {
     CompanionDialogueContext? forcedContext,
@@ -164,6 +172,28 @@ class _CompanionScreenState extends State<CompanionScreen> {
     }
   }
 
+  Widget _buildCompanionSprite(ZodiacSign sign, Color primaryText) {
+    final glyph = _zodiacGlyph(sign);
+    final assetPath = 'assets/companions/${sign.id}.png';
+
+    return Padding(
+      padding: const EdgeInsets.all(4),
+      child: Image.asset(
+        assetPath,
+        fit: BoxFit.contain,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => Text(
+          glyph,
+          style: TextStyle(
+            fontSize: 34,
+            height: 1.0,
+            color: primaryText,
+          ),
+        ),
+      ),
+    );
+  }
+
   String _itemTitle(String itemId) {
     for (final item in _catalogItems) {
       if (item.id == itemId) return item.title;
@@ -185,12 +215,8 @@ class _CompanionScreenState extends State<CompanionScreen> {
         companion,
         forcedContext: CompanionDialogueContext.lowEnergy,
       );
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Недостаточно энергии заботы. Выполняйте задания или соблюдайте лимит экрана.',
-          ),
-        ),
+      _notifyBlocked(
+        'Недостаточно энергии заботы. Выполняйте задания или соблюдайте лимит экрана.',
       );
       return;
     }
@@ -221,73 +247,274 @@ class _CompanionScreenState extends State<CompanionScreen> {
             ? CompanionDialogueContext.levelUp
             : CompanionDialogueContext.careAction,
       );
-    }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          ok
-              ? '${companion.careActionLabel}: -$_careEnergyCost энергии, +$_careXpGain XP'
-              : 'Не удалось выполнить действие ухода',
-        ),
-      ),
-    );
-  }
-
-  Future<void> _handleExchangeWithWarning({
-    required ChildCompanion companion,
-    required int currentGoalPoints,
-    required String goalTitle,
-  }) async {
-    if (_isBusy) return;
-    if (currentGoalPoints < _exchangePointsStep) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Нужно минимум $_exchangePointsStep баллов цели (сейчас: $currentGoalPoints).',
+            '${companion.careActionLabel}: -$_careEnergyCost энергии, +$_careXpGain XP',
           ),
         ),
       );
-      return;
+    } else {
+      _notifyBlocked('Не удалось выполнить действие ухода');
     }
+  }
 
-    final addedEnergy = _exchangePointsStep * _energyPerPoint;
+  Future<void> _openExchangeSheet({
+    required ChildCompanion companion,
+    required int currentGoalPoints,
+    required String goalTitle,
+    required Color accent,
+  }) async {
+    if (_isBusy) return;
+
     final roomInTank = ChildCompanion.maxEnergy - companion.energy;
-    final actualEnergyGain = addedEnergy.clamp(0, roomInTank);
-
-    if (actualEnergyGain <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Бак энергии уже полон (100%). Сначала потратьте энергию на прокачку!',
-          ),
-        ),
+    if (roomInTank <= 0) {
+      _notifyBlocked(
+        'Бак энергии уже полон (${ChildCompanion.maxEnergy}%). Сначала потратьте энергию на прокачку.',
       );
       return;
     }
+    if (currentGoalPoints <= 0) {
+      _notifyBlocked('На балансе цели пока 0 баллов.');
+      return;
+    }
+
+    final maxSpendableByTank = (roomInTank / _energyPerPoint).ceil();
+    final maxAllowedPoints =
+        currentGoalPoints < maxSpendableByTank ? currentGoalPoints : maxSpendableByTank;
+    final defaultPoints =
+        maxAllowedPoints >= _exchangePointsStep ? _exchangePointsStep : maxAllowedPoints;
+
+    final controller = TextEditingController(
+      text: defaultPoints > 0 ? defaultPoints.toString() : '',
+    );
+    String? validationError;
+
+    final pointsToSpend = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            final parsed = int.tryParse(controller.text.trim()) ?? 0;
+            final previewEnergy =
+                (parsed * _energyPerPoint).clamp(0, roomInTank);
+
+            void updatePoints(int value) {
+              final clamped = value.clamp(1, maxAllowedPoints);
+              controller.text = clamped.toString();
+              setSheetState(() {
+                validationError = null;
+              });
+            }
+
+            void submit() {
+              final amount = int.tryParse(controller.text.trim()) ?? 0;
+              if (amount <= 0) {
+                unawaited(
+                  CompanionSoundService.play(CompanionSoundEffect.blocked),
+                );
+                setSheetState(() {
+                  validationError = 'Введите количество баллов больше 0';
+                });
+                return;
+              }
+              if (amount > currentGoalPoints) {
+                unawaited(
+                  CompanionSoundService.play(CompanionSoundEffect.blocked),
+                );
+                setSheetState(() {
+                  validationError =
+                      'Недостаточно баллов цели (доступно: $currentGoalPoints)';
+                });
+                return;
+              }
+              if (amount * _energyPerPoint > roomInTank) {
+                unawaited(
+                  CompanionSoundService.play(CompanionSoundEffect.blocked),
+                );
+                setSheetState(() {
+                  validationError =
+                      'Слишком много для бака энергии (свободно: $roomInTank%, макс. списание: $maxSpendableByTank бал.)';
+                });
+                return;
+              }
+              Navigator.pop(sheetContext, amount);
+            }
+
+            final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(20, 14, 20, bottomInset + 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade400,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Обмен баллов на энергию',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontFamily,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: accent.withValues(alpha: 0.28),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Энергия компаньона: ${companion.energy}/${ChildCompanion.maxEnergy}%',
+                            style: const TextStyle(
+                              fontFamily: AppTheme.fontFamily,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Баллы цели («$goalTitle»): $currentGoalPoints',
+                            style: const TextStyle(
+                              fontFamily: AppTheme.fontFamily,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Курс обмена: 1 балл = $_energyPerPoint% энергии (шаг $_exchangePointsStep баллов)',
+                            style: const TextStyle(
+                              fontFamily: AppTheme.fontFamily,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: controller,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'Сколько баллов обменять',
+                        errorText: validationError,
+                        helperText: parsed > 0
+                            ? 'Получите: +$previewEnergy% энергии (остаток баллов: ${(currentGoalPoints - parsed).clamp(0, currentGoalPoints)})'
+                            : null,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onChanged: (_) {
+                        if (validationError != null) {
+                          setSheetState(() => validationError = null);
+                        } else {
+                          setSheetState(() {});
+                        }
+                      },
+                    ),
+                    if (maxAllowedPoints > 0) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          if (maxAllowedPoints >= 5)
+                            ActionChip(
+                              label: const Text('5 бал.'),
+                              onPressed: () => updatePoints(5),
+                            ),
+                          if (maxAllowedPoints >= _exchangePointsStep)
+                            ActionChip(
+                              label: Text('$_exchangePointsStep бал.'),
+                              onPressed: () => updatePoints(_exchangePointsStep),
+                            ),
+                          ActionChip(
+                            label: Text('Макс ($maxAllowedPoints бал.)'),
+                            onPressed: () => updatePoints(maxAllowedPoints),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                        backgroundColor: accent,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: submit,
+                      icon: const Icon(Icons.swap_horiz_rounded),
+                      label: Text(
+                        parsed > 0
+                            ? 'Обменять $parsed бал. на +$previewEnergy% ⚡'
+                            : 'Обменять баллы',
+                        style: const TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    controller.dispose();
+    if (pointsToSpend == null || pointsToSpend <= 0 || !mounted) return;
+
+    final actualEnergyGain =
+        (pointsToSpend * _energyPerPoint).clamp(0, roomInTank);
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text(
-          'Обменять баллы цели?',
+          'Подтвердить обмен?',
           style: TextStyle(
             fontFamily: AppTheme.fontFamily,
             fontWeight: FontWeight.bold,
           ),
         ),
         content: Text(
-          'Обмен $_exchangePointsStep баллов уменьшит баланс цели «$goalTitle» '
-          '($currentGoalPoints → ${currentGoalPoints - _exchangePointsStep}) '
-          'и отдалит её достижение.\n\n'
-          'Компаньон получит +$actualEnergyGain энергии заботы.',
+          'Спишется $pointsToSpend баллов с цели «$goalTitle» '
+          '($currentGoalPoints → ${currentGoalPoints - pointsToSpend}).\n\n'
+          'Компаньон получит +$actualEnergyGain% энергии заботы.',
           style: const TextStyle(fontFamily: AppTheme.fontFamily, fontSize: 14),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Оставить баллы цели'),
+            child: const Text('Отмена'),
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(dialogContext, true),
@@ -302,7 +529,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
     setState(() => _isBusy = true);
     final ok = await CompanionService.exchangeGoalPointsToEnergy(
       childId: widget.childId,
-      pointsToSpend: _exchangePointsStep,
+      pointsToSpend: pointsToSpend,
       energyPerPoint: _energyPerPoint,
     );
     if (!mounted) return;
@@ -310,16 +537,128 @@ class _CompanionScreenState extends State<CompanionScreen> {
 
     if (ok) {
       unawaited(CompanionSoundService.play(CompanionSoundEffect.exchange));
-    }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          ok
-              ? 'Обменяно $_exchangePointsStep баллов → +$actualEnergyGain энергии'
-              : 'Не удалось завершить обмен баллов',
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Обменяно $pointsToSpend баллов → +$actualEnergyGain% энергии',
+          ),
         ),
+      );
+    } else {
+      _notifyBlocked('Не удалось завершить обмен баллов');
+    }
+  }
+
+  Future<void> _openSettingsSheet({
+    required ChildCompanion companion,
+    required int currentGoalPoints,
+    required String goalTitle,
+    required Color accent,
+  }) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade400,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Настройки компаньона',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontFamily,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      secondary: Icon(
+                        _soundEnabled
+                            ? Icons.volume_up_rounded
+                            : Icons.volume_off_rounded,
+                        color: accent,
+                      ),
+                      title: const Text(
+                        'Звуковые эффекты',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      value: _soundEnabled,
+                      onChanged: (_) async {
+                        await _toggleSound();
+                        setSheetState(() {});
+                      },
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.edit_rounded, color: accent),
+                      title: const Text(
+                        'Изменить имя компаньона',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(companion.name),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        _handleRename(companion);
+                      },
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.swap_horiz_rounded, color: accent),
+                      title: const Text(
+                        'Обмен баллов на энергию',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Энергия: ${companion.energy}% • Баллы: $currentGoalPoints (1 бал. = $_energyPerPoint% ⚡)',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        _openExchangeSheet(
+                          companion: companion,
+                          currentGoalPoints: currentGoalPoints,
+                          goalTitle: goalTitle,
+                          accent: accent,
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -372,7 +711,9 @@ class _CompanionScreenState extends State<CompanionScreen> {
       await FirebaseDatabase.instance
           .ref('children/${widget.childId}/companion/name')
           .set(newName);
-    } catch (_) {}
+    } catch (_) {
+      _notifyBlocked('Не удалось сохранить новое имя');
+    }
   }
 
   Future<void> _handleEquip(String itemId) async {
@@ -391,6 +732,8 @@ class _CompanionScreenState extends State<CompanionScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Надето: ${_itemTitle(itemId)}')),
       );
+    } else {
+      _notifyBlocked('Не удалось надеть предмет');
     }
   }
 
@@ -446,9 +789,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
             elevation: 0,
             foregroundColor: primaryText,
             title: Text(
-              companion != null
-                  ? '${companion.zodiacSign.title} • ${companion.element.title}'
-                  : 'Компаньон',
+              'Компаньон',
               style: TextStyle(
                 fontFamily: AppTheme.fontFamily,
                 fontWeight: FontWeight.bold,
@@ -456,20 +797,16 @@ class _CompanionScreenState extends State<CompanionScreen> {
               ),
             ),
             actions: [
-              IconButton(
-                tooltip: _soundEnabled ? 'Выключить звуки' : 'Включить звуки',
-                onPressed: _toggleSound,
-                icon: Icon(
-                  _soundEnabled
-                      ? Icons.volume_up_rounded
-                      : Icons.volume_off_rounded,
-                ),
-              ),
               if (companion != null)
                 IconButton(
-                  tooltip: 'Изменить имя',
-                  onPressed: () => _handleRename(companion!),
-                  icon: const Icon(Icons.edit_rounded),
+                  tooltip: 'Настройки',
+                  onPressed: () => _openSettingsSheet(
+                    companion: companion!,
+                    currentGoalPoints: goalCurrent,
+                    goalTitle: goalTitle,
+                    accent: accent,
+                  ),
+                  icon: const Icon(Icons.settings_rounded),
                 ),
             ],
           ),
@@ -525,12 +862,9 @@ class _CompanionScreenState extends State<CompanionScreen> {
                                       ),
                                     ),
                                     alignment: Alignment.center,
-                                    child: Text(
-                                      _zodiacGlyph(companion.zodiacSign),
-                                      style: TextStyle(
-                                        fontSize: 34,
-                                        color: primaryText,
-                                      ),
+                                    child: _buildCompanionSprite(
+                                      companion.zodiacSign,
+                                      primaryText,
                                     ),
                                   ),
                                 ),
@@ -672,72 +1006,6 @@ class _CompanionScreenState extends State<CompanionScreen> {
                                     fontWeight: FontWeight.bold,
                                     fontSize: 13.5,
                                   ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 14),
-
-                      // Обмен баллов цели на энергию
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: cardSurface,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: primaryText.withValues(alpha: 0.1),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Обмен баллов цели на энергию',
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontFamily,
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: primaryText,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Цель «$goalTitle»: $goalCurrent баллов. '
-                              'Курс: $_exchangePointsStep баллов → '
-                              '+${_exchangePointsStep * _energyPerPoint} энергии.',
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontFamily,
-                                fontSize: 12.5,
-                                color: secondaryText,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: primaryText,
-                                side: BorderSide(
-                                  color: accent.withValues(alpha: 0.5),
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              onPressed: _isBusy
-                                  ? null
-                                  : () => _handleExchangeWithWarning(
-                                        companion: companion!,
-                                        currentGoalPoints: goalCurrent,
-                                        goalTitle: goalTitle,
-                                      ),
-                              icon: const Icon(Icons.swap_horiz_rounded),
-                              label: Text(
-                                'Обменять $_exchangePointsStep баллов на энергию',
-                                style: const TextStyle(
-                                  fontFamily: AppTheme.fontFamily,
-                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ),

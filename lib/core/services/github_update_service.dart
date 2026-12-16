@@ -50,8 +50,15 @@ class GithubUpdateService {
       ValueNotifier<UpdateActivityState>(UpdateActivityState.idleState);
 
   static String? _activeDownloadVersion;
+  static String? _lastPromptedInstallVersion;
   static BuildContext? _latestContext;
   static bool _isInstallSheetOpen = false;
+
+  static void attachContext(BuildContext context) {
+    if (context.mounted) {
+      _latestContext = context;
+    }
+  }
 
   static void _setDownloading(double? progress) {
     activityNotifier.value = UpdateActivityState(
@@ -110,18 +117,37 @@ class GithubUpdateService {
     return 'Не удалось проверить обновление (HTTP $statusCode)';
   }
 
-  /// Проверка обновлений с GitHub Releases (работает и у родителя, и у ребёнка).
-  static Future<void> checkForUpdates(
-    BuildContext context, {
-    bool silent = true,
+  /// Фоновая автопроверка и автоскачивание для ребёнка (может вызываться без свежего context).
+  static Future<void> runChildAutoUpdateCheck({
+    BuildContext? context,
   }) async {
-    _latestContext = context;
+    if (context != null && context.mounted) {
+      _latestContext = context;
+    }
+    await checkForUpdates(
+      _latestContext,
+      silent: true,
+      autoDownload: true,
+    );
+  }
+
+  /// Проверка обновлений с GitHub Releases (работает и у родителя, и у ребёнка).
+  /// [autoDownload] = true — скачивает APK автоматически без лишнего диалога подтверждения загрузки,
+  /// а после завершения просит установить обновление.
+  static Future<void> checkForUpdates(
+    BuildContext? context, {
+    bool silent = true,
+    bool autoDownload = false,
+  }) async {
+    if (context != null && context.mounted) {
+      _latestContext = context;
+    }
 
     final packageInfo = await PackageInfo.fromPlatform();
     final String currentVer = packageInfo.version;
     AppLogService.info(
       _logTag,
-      'Проверка обновлений (текущая: $currentVer, silent=$silent)',
+      'Проверка обновлений (текущая: $currentVer, silent=$silent, autoDownload=$autoDownload)',
     );
 
     final url = Uri.parse(
@@ -181,6 +207,7 @@ class GithubUpdateService {
           final apkFile = await _getTargetApkFile();
 
           if (savedVer != cleanLatest) {
+            _lastPromptedInstallVersion = null;
             await prefs.setString(_prefVersionKey, cleanLatest);
             await prefs.setBool(_prefCompletedKey, false);
             await prefs.remove(_prefTotalBytesKey);
@@ -199,21 +226,28 @@ class GithubUpdateService {
               currentSize > 0 &&
               (effectiveTotal <= 0 || currentSize == effectiveTotal);
 
-          final targetContext = context.mounted ? context : _latestContext;
-          if (targetContext == null || !targetContext.mounted) return;
+          final targetContext =
+              (context != null && context.mounted) ? context : _latestContext;
 
           if (readyToInstall) {
             AppLogService.info(
               _logTag,
               'APK v$cleanLatest готов к установке ($currentSize Б)',
             );
-            _showReadyToInstallSheet(targetContext, cleanLatest, apkFile);
+            if (targetContext != null && targetContext.mounted) {
+              _showReadyToInstallSheet(
+                targetContext,
+                cleanLatest,
+                apkFile,
+                onlyOncePerVersion: silent,
+              );
+            }
           } else if (_activeDownloadVersion == cleanLatest) {
             AppLogService.info(
               _logTag,
               'Версия $cleanLatest уже скачивается в фоне',
             );
-            if (!silent) {
+            if (!silent && targetContext != null && targetContext.mounted) {
               ScaffoldMessenger.of(targetContext).showSnackBar(
                 SnackBar(
                   content: Text(
@@ -222,7 +256,20 @@ class GithubUpdateService {
                 ),
               );
             }
-          } else {
+          } else if (autoDownload) {
+            AppLogService.info(
+              _logTag,
+              'Автоскачивание APK v$cleanLatest на стороне ребёнка',
+            );
+            unawaited(
+              _downloadBackground(
+                targetContext,
+                cleanLatest,
+                downloadUrl,
+                silentErrors: silent,
+              ),
+            );
+          } else if (targetContext != null && targetContext.mounted) {
             _showAvailableUpdateSheet(
               targetContext,
               version: cleanLatest,
@@ -233,12 +280,15 @@ class GithubUpdateService {
             );
           }
         } else {
+          _lastPromptedInstallVersion = null;
           AppLogService.info(
             _logTag,
             'Установлена актуальная версия ($currentVer)',
           );
-          if (!silent && context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
+          final targetContext =
+              (context != null && context.mounted) ? context : _latestContext;
+          if (!silent && targetContext != null && targetContext.mounted) {
+            ScaffoldMessenger.of(targetContext).showSnackBar(
               const SnackBar(
                 content: Text('У вас установлена самая свежая версия!'),
               ),
@@ -251,7 +301,8 @@ class GithubUpdateService {
           _logTag,
           'HTTP ${response.statusCode}: ${response.body}',
         );
-        final targetContext = context.mounted ? context : _latestContext;
+        final targetContext =
+            (context != null && context.mounted) ? context : _latestContext;
         if (!silent && targetContext != null && targetContext.mounted) {
           ScaffoldMessenger.of(targetContext).showSnackBar(
             SnackBar(content: Text(msg)),
@@ -260,7 +311,8 @@ class GithubUpdateService {
       }
     } catch (e, st) {
       AppLogService.error(_logTag, 'Ошибка проверки обновления: $e', st);
-      final targetContext = context.mounted ? context : _latestContext;
+      final targetContext =
+          (context != null && context.mounted) ? context : _latestContext;
       if (!silent && targetContext != null && targetContext.mounted) {
         ScaffoldMessenger.of(targetContext).showSnackBar(
           SnackBar(content: Text('Ошибка проверки обновления: $e')),
@@ -484,10 +536,14 @@ class GithubUpdateService {
   static void _showReadyToInstallSheet(
     BuildContext context,
     String version,
-    File apkFile,
-  ) {
+    File apkFile, {
+    bool onlyOncePerVersion = false,
+  }) {
     if (_isInstallSheetOpen) return;
+    if (onlyOncePerVersion && _lastPromptedInstallVersion == version) return;
+
     _isInstallSheetOpen = true;
+    _lastPromptedInstallVersion = version;
 
     showModalBottomSheet(
       context: context,
@@ -524,7 +580,7 @@ class GithubUpdateService {
               ),
               const SizedBox(height: 10),
               Text(
-                'Версия $version готова к установке. Приложение станет актуальной версией себя.',
+                'Версия $version скачана и готова к установке. Нажмите «Установить», чтобы обновиться.',
                 style: const TextStyle(
                   fontSize: 15,
                   color: Colors.white70,
@@ -559,10 +615,11 @@ class GithubUpdateService {
   }
 
   static Future<void> _downloadBackground(
-    BuildContext context,
+    BuildContext? context,
     String version,
-    String downloadUrl,
-  ) async {
+    String downloadUrl, {
+    bool silentErrors = false,
+  }) async {
     if (_activeDownloadVersion == version) return;
     _activeDownloadVersion = version;
     _setDownloading(null);
@@ -640,9 +697,15 @@ class GithubUpdateService {
           'APK v$version загружен ($receivedBytes Б) -> ${apkFile.path}',
         );
 
-        final targetContext = context.mounted ? context : _latestContext;
+        final targetContext =
+            (context != null && context.mounted) ? context : _latestContext;
         if (targetContext != null && targetContext.mounted) {
-          _showReadyToInstallSheet(targetContext, version, apkFile);
+          _showReadyToInstallSheet(
+            targetContext,
+            version,
+            apkFile,
+            onlyOncePerVersion: silentErrors,
+          );
         }
       } else {
         _resetActivity();
@@ -650,8 +713,9 @@ class GithubUpdateService {
           _logTag,
           'Ошибка загрузки APK v$version: HTTP ${streamedResponse.statusCode}',
         );
-        final targetContext = context.mounted ? context : _latestContext;
-        if (targetContext != null && targetContext.mounted) {
+        final targetContext =
+            (context != null && context.mounted) ? context : _latestContext;
+        if (!silentErrors && targetContext != null && targetContext.mounted) {
           ScaffoldMessenger.of(targetContext).showSnackBar(
             SnackBar(
               content: Text(
@@ -664,8 +728,9 @@ class GithubUpdateService {
     } catch (e, st) {
       _resetActivity();
       AppLogService.error(_logTag, 'Ошибка загрузки v$version: $e', st);
-      final targetContext = context.mounted ? context : _latestContext;
-      if (targetContext != null && targetContext.mounted) {
+      final targetContext =
+          (context != null && context.mounted) ? context : _latestContext;
+      if (!silentErrors && targetContext != null && targetContext.mounted) {
         ScaffoldMessenger.of(targetContext)
             .showSnackBar(SnackBar(content: Text('Ошибка загрузки: $e')));
       }

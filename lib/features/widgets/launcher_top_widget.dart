@@ -8,6 +8,7 @@ class LauncherTopWidget extends StatelessWidget {
   final String childName;
   final String childGender;
   final String? childAvatarUrl;
+  final int goalPoints;
   final int unreadChatCount;
   final int activeTasksCount;
   final int newTasksCount;
@@ -20,6 +21,7 @@ class LauncherTopWidget extends StatelessWidget {
     required this.childName,
     required this.childGender,
     this.childAvatarUrl,
+    this.goalPoints = 0,
     required this.unreadChatCount,
     required this.activeTasksCount,
     required this.newTasksCount,
@@ -48,6 +50,9 @@ class LauncherTopWidget extends StatelessWidget {
     final accentColor = isDark
         ? const Color(0xFF7CB8FF)
         : const Color(0xFF1D63B8);
+    final pointsAccent = isDark
+        ? const Color(0xFFFFCA42)
+        : const Color(0xFFB46900);
 
     final tasksBadge = newTasksCount > 0 ? newTasksCount : activeTasksCount;
     final tasksSubtitle = newTasksCount > 0
@@ -65,45 +70,101 @@ class LauncherTopWidget extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: borderColor, width: 1),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: _TopActionTile(
-              icon: Icons.assignment_turned_in_rounded,
-              title: 'Задания',
-              subtitle: tasksSubtitle,
-              badgeCount: tasksBadge,
-              badgeColor: newTasksCount > 0
-                  ? const Color(0xFFE67E22)
-                  : accentColor,
-              tileColor: tileColor,
-              primaryText: primaryText,
-              secondaryText: secondaryText,
-              iconColor: accentColor,
+          Row(
+            children: [
+              Expanded(
+                child: _TopActionTile(
+                  icon: Icons.assignment_turned_in_rounded,
+                  title: 'Задания',
+                  subtitle: tasksSubtitle,
+                  badgeCount: tasksBadge,
+                  badgeColor: newTasksCount > 0
+                      ? const Color(0xFFE67E22)
+                      : accentColor,
+                  tileColor: tileColor,
+                  primaryText: primaryText,
+                  secondaryText: secondaryText,
+                  iconColor: accentColor,
+                  onTap: onOpenTasks,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _TopActionTile(
+                  icon: Icons.chat_bubble_rounded,
+                  title: 'Чат',
+                  subtitle: chatSubtitle,
+                  badgeCount: unreadChatCount,
+                  badgeColor: AppTheme.errorColor,
+                  tileColor: tileColor,
+                  primaryText: primaryText,
+                  secondaryText: secondaryText,
+                  iconColor: accentColor,
+                  onTap: onOpenChat,
+                ),
+              ),
+              const SizedBox(width: 8),
+              _ChildAvatarTile(
+                childName: childName,
+                childGender: childGender,
+                avatarSource: childAvatarUrl,
+                onLongPress: onAvatarLongPress,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Material(
+            color: pointsAccent.withValues(alpha: isDark ? 0.14 : 0.10),
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
               onTap: onOpenTasks,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.stars_rounded,
+                          size: 17,
+                          color: pointsAccent,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Баланс баллов',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontFamily,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: secondaryText,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      '$goalPoints',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontFamily,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: primaryText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _TopActionTile(
-              icon: Icons.chat_bubble_rounded,
-              title: 'Чат',
-              subtitle: chatSubtitle,
-              badgeCount: unreadChatCount,
-              badgeColor: AppTheme.errorColor,
-              tileColor: tileColor,
-              primaryText: primaryText,
-              secondaryText: secondaryText,
-              iconColor: accentColor,
-              onTap: onOpenChat,
-            ),
-          ),
-          const SizedBox(width: 8),
-          _ChildAvatarTile(
-            childName: childName,
-            childGender: childGender,
-            avatarSource: childAvatarUrl,
-            onLongPress: onAvatarLongPress,
           ),
         ],
       ),

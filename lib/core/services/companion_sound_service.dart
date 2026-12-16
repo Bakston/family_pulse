@@ -6,7 +6,8 @@ enum CompanionSoundEffect {
   tap('audio/companion_tap.mp3'),
   care('audio/companion_care.mp3'),
   levelUp('audio/companion_level_up.mp3'),
-  exchange('audio/companion_exchange.mp3');
+  exchange('audio/companion_exchange.mp3'),
+  blocked('audio/companion_blocked.mp3');
 
   final String assetPath;
   const CompanionSoundEffect(this.assetPath);
@@ -65,6 +66,9 @@ class CompanionSoundService {
         break;
       case CompanionSoundEffect.exchange:
         HapticFeedback.lightImpact();
+        break;
+      case CompanionSoundEffect.blocked:
+        HapticFeedback.heavyImpact();
         break;
     }
   }

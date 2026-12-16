@@ -43,6 +43,8 @@ class ChildPanelScreen extends StatefulWidget {
 
 class _ChildPanelScreenState extends State<ChildPanelScreen>
     with WidgetsBindingObserver {
+  static const Duration _autoUpdateInterval = Duration(hours: 4);
+
   String _childId = '';
   String _cachedGender = 'boy';
   bool _isDefaultLauncher = false;
@@ -57,19 +59,29 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
   List<Application> _installedApps = [];
   Uint8List? _dialerIconBytes;
   bool _isLoadingApps = true;
+  Timer? _autoUpdateTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _applyLightSystemOverlay();
+    _startPeriodicAutoUpdateTimer();
     _initLauncher();
   }
 
   @override
   void dispose() {
+    _autoUpdateTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _startPeriodicAutoUpdateTimer() {
+    _autoUpdateTimer?.cancel();
+    _autoUpdateTimer = Timer.periodic(_autoUpdateInterval, (_) {
+      _triggerChildAutoUpdate(attachOnly: false);
+    });
   }
 
   void _applyLightSystemOverlay() {
@@ -99,6 +111,7 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
       _loadDeviceApps();
       _updateChildPresence();
       _checkPendingUnlockRequest();
+      _triggerChildAutoUpdate(attachOnly: false);
       if (_childId.isNotEmpty) {
         DailyTasksService.processDailyTasks(_childId);
       }
@@ -142,11 +155,14 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
     } catch (_) {}
   }
 
-  void _triggerSilentUpdateCheck() {
+  void _triggerChildAutoUpdate({bool attachOnly = false}) {
     if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      GithubUpdateService.checkForUpdates(context, silent: true);
+      GithubUpdateService.attachContext(context);
+      if (!attachOnly) {
+        unawaited(GithubUpdateService.runChildAutoUpdateCheck(context: context));
+      }
     });
   }
 
@@ -181,7 +197,7 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
       _loadDeviceApps(),
       _loadDialerIcon(),
     ]);
-    _triggerSilentUpdateCheck();
+    _triggerChildAutoUpdate(attachOnly: false);
 
     if (savedId.isEmpty) return;
 
@@ -863,6 +879,8 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
 
   @override
   Widget build(BuildContext context) {
+    _triggerChildAutoUpdate(attachOnly: true);
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
