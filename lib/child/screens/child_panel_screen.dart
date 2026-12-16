@@ -5,6 +5,7 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:device_apps_ng/device_apps_ng.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../companion/screens/companion_screen.dart';
 import '../../core/app_theme.dart';
 import '../../core/models/child_companion.dart';
 import '../../core/services/location_service.dart';
@@ -437,6 +438,17 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
     setState(() => _layoutState = updated);
   }
 
+  void _launchApp(String packageName) {
+    if (packageName.trim().isEmpty) return;
+    unawaited(
+      AppControlService.recordAppLaunch(
+        packageName,
+        childIdOverride: _childId.isNotEmpty ? _childId : null,
+      ),
+    );
+    unawaited(DeviceApps.openApp(packageName));
+  }
+
   Future<void> _openSystemDialer(List<Application> allowedApps) async {
     try {
       final opened = await AppControlService.adminChannel.invokeMethod<bool>(
@@ -454,7 +466,7 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
               name.contains('телефон') ||
               name.contains('вызовы')) &&
           !name.contains('контакты')) {
-        DeviceApps.openApp(app.packageName);
+        _launchApp(app.packageName);
         return;
       }
     }
@@ -495,10 +507,10 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
     }
 
     if (!mounted) return;
-    // Переход на Экран компаньона (Этап 4)
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Экран компаньона будет подключён на следующем этапе'),
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => CompanionScreen(childId: _childId),
       ),
     );
   }
@@ -634,7 +646,7 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
                           borderRadius: BorderRadius.circular(14),
                           onTap: () {
                             Navigator.pop(sheetContext);
-                            DeviceApps.openApp(app.packageName);
+                            _launchApp(app.packageName);
                           },
                           onLongPress: () {
                             Navigator.pop(sheetContext);
@@ -1037,7 +1049,7 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
                                 child: LauncherGridSection(
                                   gridSlots: _layoutState.normalizedGridSlots,
                                   allowedApps: allowedApps,
-                                  onLaunchApp: (pkg) => DeviceApps.openApp(pkg),
+                                  onLaunchApp: _launchApp,
                                   onRemoveApp: _removeShortcutFromGrid,
                                   onMoveAppToSlot: _moveShortcutToSlot,
                                   onMoveDockAppToGrid: _moveDockAppToGrid,
@@ -1049,7 +1061,7 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
                                 dialerIconBytes: _dialerIconBytes,
                                 onOpenDialer: () =>
                                     _openSystemDialer(allowedApps),
-                                onLaunchApp: (pkg) => DeviceApps.openApp(pkg),
+                                onLaunchApp: _launchApp,
                                 onDockChanged: _updateDock,
                                 onMoveDockSlot: _moveDockSlot,
                                 onMoveGridAppToDock: _moveGridAppToDock,

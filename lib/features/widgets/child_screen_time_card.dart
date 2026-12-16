@@ -31,6 +31,250 @@ class ChildScreenTimeCard extends StatelessWidget {
     return '${hours.toStringAsFixed(1).replaceAll('.', ',')} ч';
   }
 
+  String _todayKey(DateTime now) {
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    return '${now.year}-$m-$d';
+  }
+
+  String _formatClock(DateTime dt) {
+    final h = dt.hour.toString().padLeft(2, '0');
+    final min = dt.minute.toString().padLeft(2, '0');
+    return '$h:$min';
+  }
+
+  DateTime? _parseToDateTime(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is int) {
+      return DateTime.fromMillisecondsSinceEpoch(
+        raw < 10000000000 ? raw * 1000 : raw,
+      );
+    }
+    if (raw is num) {
+      final v = raw.toInt();
+      return DateTime.fromMillisecondsSinceEpoch(
+        v < 10000000000 ? v * 1000 : v,
+      );
+    }
+    final str = raw.toString().trim();
+    if (str.isEmpty) return null;
+    final asInt = int.tryParse(str);
+    if (asInt != null) {
+      return DateTime.fromMillisecondsSinceEpoch(
+        asInt < 10000000000 ? asInt * 1000 : asInt,
+      );
+    }
+    if (RegExp(r'^\d{1,2}:\d{2}(:\d{2})?$').hasMatch(str)) {
+      final parts = str.split(':').map(int.parse).toList();
+      final now = DateTime.now();
+      return DateTime(
+        now.year,
+        now.month,
+        now.day,
+        parts[0],
+        parts[1],
+        parts.length > 2 ? parts[2] : 0,
+      );
+    }
+    return DateTime.tryParse(str)?.toLocal();
+  }
+
+  List _extractTodayLaunches({
+    required String packageKey,
+    required Map<dynamic, dynamic> appMap,
+  }) {
+    final now = DateTime.now();
+    final todayStr = _todayKey(now);
+    final rawCandidates = <dynamic>[];
+
+    void collectFrom(dynamic source) {
+      if (source is List<dynamic>) {
+        rawCandidates.addAll(source);
+      } else if (source is Map) {
+        rawCandidates.addAll(source.values);
+      }
+    }
+
+    collectFrom(appMap['launchTimes']);
+    collectFrom(appMap['launches']);
+    collectFrom(appMap['sessions']);
+
+    if (childData['screenTimeLogs'] is Map) {
+      final logsByDate = Map<dynamic, dynamic>.from(
+        childData['screenTimeLogs'] as Map,
+      );
+      final dayNode = logsByDate[todayStr];
+      if (dayNode is Map) {
+        final dayMap = Map<dynamic, dynamic>.from(dayNode);
+        collectFrom(dayMap[packageKey]);
+      }
+    }
+
+    final result = [];
+
+    for (final entry in rawCandidates) {
+      if (entry == null) continue;
+
+      if (entry is Map) {
+        final m = Map<dynamic, dynamic>.from(entry);
+        final startDt = _parseToDateTime(
+          m['startAt'] ?? m['startedAt'] ?? m['timestamp'] ?? m['time'],
+        );
+        if (startDt == null) continue;
+        if (startDt.year != now.year ||
+            startDt.month != now.month ||
+            startDt.day != now.day) {
+          continue;
+        }
+        final endDt = _parseToDateTime(m['endAt'] ?? m['endedAt']);
+        final durMin = int.tryParse(m['durationMinutes']?.toString() ?? '') ??
+            (endDt != null && endDt.isAfter(startDt)
+                ? endDt.difference(startDt).inMinutes
+                : null);
+
+        result.add({
+          'start': startDt,
+          'end': endDt,
+          'durationMinutes': durMin,
+        });
+      } else {
+        final dt = _parseToDateTime(entry);
+        if (dt == null) continue;
+        if (dt.year != now.year || dt.month != now.month || dt.day != now.day) {
+          continue;
+        }
+        result.add({
+          'start': dt,
+          'end': null,
+          'durationMinutes': null,
+        });
+      }
+    }
+
+    result.sort(
+      (a, b) => (b['start'] as DateTime).compareTo(a['start'] as DateTime),
+    );
+    return result;
+  }
+
+  void _openAppLaunchesSheet(
+    BuildContext context,
+    Map<String, dynamic> appItem,
+  ) {
+    final launches =
+        (appItem['launches'] as List?) ?? const [];
+    final appName = appItem['appName'] as String;
+    final category = appItem['category'] as String;
+    final totalMins = appItem['minutes'] as int;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => DraggableScrollableSheet(
+        initialChildSize: 0.55,
+        minChildSize: 0.35,
+        maxChildSize: 0.85,
+        expand: false,
+        builder: (context, scrollController) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  appName,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black87,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '$category • За сегодня: ${_formatDurationRu(totalMins)}',
+                  style: const TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+                const Divider(height: 20),
+                Expanded(
+                  child: launches.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'Тайминг запусков за сегодня пока не зафиксирован.\n'
+                            'Добавьте запись времени запуска при открытии приложения на устройстве ребёнка.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Colors.black54,
+                              height: 1.4,
+                            ),
+                          ),
+                        )
+                      : ListView.separated(
+                          controller: scrollController,
+                          itemCount: launches.length,
+                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          itemBuilder: (context, idx) {
+                            final launch = launches[idx];
+                            final start = launch['start'] as DateTime;
+                            final end = launch['end'] as DateTime?;
+                            final dur = launch['durationMinutes'] as int?;
+
+                            final timeLabel = end != null
+                                ? '${_formatClock(start)} — ${_formatClock(end)}'
+                                : 'Запуск в ${_formatClock(start)}';
+
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(
+                                Icons.schedule_rounded,
+                                color: Colors.indigo.shade600,
+                                size: 20,
+                              ),
+                              title: Text(
+                                timeLabel,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14.5,
+                                  color: Colors.black87,
+                                ),
+                              ),
+                              trailing: dur != null && dur > 0
+                                  ? Text(
+                                      _formatDurationRu(dur),
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                        color: Colors.blue.shade700,
+                                      ),
+                                    )
+                                  : null,
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _openDetailsSheet(BuildContext context, List<dynamic> rawCategories) {
     final categories = rawCategories
         .whereType()
@@ -47,15 +291,22 @@ class ChildScreenTimeCard extends StatelessWidget {
         childData['installedApps'] as Map,
       );
       appsMap.forEach((key, val) {
-        if (key.toString().startsWith('_') || val is! Map) return;
+        final keyStr = key.toString();
+        if (keyStr.startsWith('_') || val is! Map) return;
+        final appMap = Map<dynamic, dynamic>.from(val);
         final mins =
-            int.tryParse(val['timeSpentMinutes']?.toString() ?? '0') ?? 0;
+            int.tryParse(appMap['timeSpentMinutes']?.toString() ?? '0') ?? 0;
         if (mins > 0) {
-          final rawCat = val['category']?.toString() ?? 'other';
+          final rawCat = appMap['category']?.toString() ?? 'other';
           appsList.add({
-            'appName': val['appName']?.toString() ?? 'Приложение',
+            'packageKey': keyStr,
+            'appName': appMap['appName']?.toString() ?? 'Приложение',
             'category': titleById[rawCat] ?? 'Прочее',
             'minutes': mins,
+            'launches': _extractTodayLaunches(
+              packageKey: keyStr,
+              appMap: appMap,
+            ),
           });
         }
       });
@@ -104,7 +355,7 @@ class ChildScreenTimeCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Подробная статистика использования приложений за сегодня',
+                  'Нажмите на приложение, чтобы посмотреть тайминг запусков за сегодня',
                   style: TextStyle(fontSize: 12, color: Colors.black54),
                 ),
                 const Divider(height: 20),
@@ -123,35 +374,54 @@ class ChildScreenTimeCard extends StatelessWidget {
                           itemBuilder: (context, idx) {
                             final item = appsList[idx];
                             final mins = item['minutes'] as int;
+                            final launches =
+                                item['launches'] as List;
+
                             return Material(
                               type: MaterialType.transparency,
-                              child: ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(
-                                  item['appName'] as String,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 15,
-                                    color: Colors.black87,
+                              child: InkWell(
+                                onTap: () => _openAppLaunchesSheet(context, item),
+                                child: ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(
+                                    item['appName'] as String,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 15,
+                                      color: Colors.black87,
+                                    ),
                                   ),
-                                ),
-                                subtitle: Text(
-                                  item['category'] as String,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.black54,
+                                  subtitle: Text(
+                                    launches.isNotEmpty
+                                        ? '${item['category']} • Запусков: ${launches.length}'
+                                        : item['category'] as String,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.black54,
+                                    ),
                                   ),
-                                ),
-                                trailing: Text(
-                                  _formatDurationRu(mins),
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
-                                    color: Colors.blue.shade700,
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        _formatDurationRu(mins),
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14,
+                                          color: Colors.blue.shade700,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      const Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 18,
+                                        color: Colors.black45,
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),

@@ -29,6 +29,67 @@ class AppControlService {
     'com.huawei.systemmanager',
   };
 
+  static String toSafePackageKey(String packageName) {
+    return packageName.replaceAll('.', '_');
+  }
+
+  /// Запись времени запуска приложения на устройстве ребёнка
+  static Future<void> recordAppLaunch(
+    String packageName, {
+    String? childIdOverride,
+  }) async {
+    if (packageName.isEmpty || packageName == 'com.familypulse.app') return;
+
+    try {
+      String childId = childIdOverride ?? '';
+      if (childId.isEmpty) {
+        final prefs = await SharedPreferences.getInstance();
+        childId = prefs.getString('saved_child_id') ?? '';
+      }
+      if (childId.isEmpty) return;
+
+      final safeKey = toSafePackageKey(packageName);
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final ref = FirebaseDatabase.instance
+          .ref('children/$childId/installedApps/$safeKey/launchTimes');
+
+      final snap = await ref.get();
+      final List<int> timestamps = <int>[];
+
+      if (snap.exists && snap.value != null) {
+        if (snap.value is List) {
+          for (final item in (snap.value as List)) {
+            final parsed = int.tryParse(item?.toString() ?? '');
+            if (parsed != null && parsed > 0) {
+              timestamps.add(parsed);
+            }
+          }
+        } else if (snap.value is Map) {
+          for (final item in (snap.value as Map).values) {
+            final parsed = int.tryParse(item?.toString() ?? '');
+            if (parsed != null && parsed > 0) {
+              timestamps.add(parsed);
+            }
+          }
+        }
+      }
+
+      if (timestamps.isNotEmpty && (nowMs - timestamps.last).abs() < 5000) {
+        return;
+      }
+
+      timestamps.add(nowMs);
+      timestamps.sort();
+      if (timestamps.length > 50) {
+        timestamps.removeRange(0, timestamps.length - 50);
+      }
+
+      await ref.set(timestamps);
+    } catch (e) {
+      debugPrint('[AppControl] Ошибка записи времени запуска $packageName: $e');
+    }
+  }
+
   /// Форматирование минут в вид "00ч 00м"
   static String formatTotalDuration(int totalMinutes) {
     final safe = totalMinutes < 0 ? 0 : totalMinutes;
@@ -391,7 +452,7 @@ class AppControlService {
 
         final int timeSpentMs = usageMap[app.packageName] ?? 0;
         final int spentMinutes = (timeSpentMs / (1000 * 60)).round();
-        final String safeKey = app.packageName.replaceAll('.', '_');
+        final String safeKey = toSafePackageKey(app.packageName);
 
         final Map<dynamic, dynamic> prev = oldAppsMap[safeKey] is Map
             ? Map<dynamic, dynamic>.from(oldAppsMap[safeKey] as Map)
@@ -437,6 +498,9 @@ class AppControlService {
         }
         if (prev['tempAllowUntil'] != null) {
           entry['tempAllowUntil'] = prev['tempAllowUntil'];
+        }
+        if (prev['launchTimes'] != null) {
+          entry['launchTimes'] = prev['launchTimes'];
         }
 
         appsData[safeKey] = entry;

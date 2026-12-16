@@ -13,6 +13,10 @@ class CompanionHomeWidget extends StatelessWidget {
     required this.onTap,
   });
 
+  static String spriteAssetPath(ZodiacSign sign) {
+    return 'assets/companions/${sign.id}.png';
+  }
+
   List<Color> _elementGradient(ZodiacElement element, bool isDark) {
     switch (element) {
       case ZodiacElement.fire:
@@ -78,7 +82,7 @@ class CompanionHomeWidget extends StatelessWidget {
 
   double _levelBarValue(ChildCompanion item) {
     // Показываем продвижение внутри текущей стадии (5 уровней на стадию)
-    final int stageSpan = 5;
+    const int stageSpan = 5;
     final int baseLevel = item.stage.minLevel;
     return ((item.level - baseLevel + 1) / stageSpan).clamp(0.08, 1.0);
   }
@@ -89,6 +93,31 @@ class CompanionHomeWidget extends StatelessWidget {
       return '${item.mood.label} (💤)$streakPart';
     }
     return '${item.mood.label}$streakPart';
+  }
+
+  Widget _buildCompanionSprite(
+    ZodiacSign sign,
+    Color primaryText,
+  ) {
+    final glyph = _zodiacGlyph(sign);
+    final assetPath = spriteAssetPath(sign);
+
+    return Padding(
+      padding: const EdgeInsets.all(3),
+      child: Image.asset(
+        assetPath,
+        fit: BoxFit.contain,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => Text(
+          glyph,
+          style: TextStyle(
+            fontSize: 24,
+            height: 1.0,
+            color: primaryText,
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -171,7 +200,7 @@ class CompanionHomeWidget extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Левая часть: STAGE -> слот миниатюры / знака зодиака -> NAME
+                // Левая часть: STAGE -> спрайт знака зодиака -> NAME
                 SizedBox(
                   width: 104,
                   child: Column(
@@ -203,13 +232,9 @@ class CompanionHomeWidget extends StatelessWidget {
                           ),
                         ),
                         alignment: Alignment.center,
-                        child: Text(
-                          _zodiacGlyph(item.zodiacSign),
-                          style: TextStyle(
-                            fontSize: 24,
-                            height: 1.0,
-                            color: primaryText,
-                          ),
+                        child: _buildCompanionSprite(
+                          item.zodiacSign,
+                          primaryText,
                         ),
                       ),
                       const SizedBox(height: 4),
