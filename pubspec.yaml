@@ -2,7 +2,7 @@ name: family_pulse
 description: "Мобильное приложение FamilyPulse для защиты и связи членов семьи."
 publish_to: 'none'
 
-version: 1.0.66+67
+version: 1.0.67+68
 
 environment:
   sdk: ^3.13.3
@@ -52,6 +52,8 @@ flutter:
 
   assets:
     - assets/images/
+
+    - assets/companions/
 
     - assets/audio/
 
