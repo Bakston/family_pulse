@@ -508,6 +508,7 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
   Future<void> _onCompanionWidgetTap({
     required ChildCompanion? companion,
     required String currentName,
+    required String currentGender,
     required DateTime? birthDate,
   }) async {
     if (_childId.isEmpty) return;
@@ -517,6 +518,7 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
         context: context,
         childId: _childId,
         childName: currentName,
+        childGender: currentGender,
         initialBirthDate: birthDate,
       );
       if (!created || !mounted) return;
@@ -526,7 +528,10 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => CompanionScreen(childId: _childId),
+        builder: (context) => CompanionScreen(
+          childId: _childId,
+          childGender: currentGender,
+        ),
       ),
     );
   }
@@ -1056,9 +1061,11 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
                                     const EdgeInsets.fromLTRB(12, 0, 12, 6),
                                 child: CompanionHomeWidget(
                                   companion: companion,
+                                  childGender: currentGender,
                                   onTap: () => _onCompanionWidgetTap(
                                     companion: companion,
                                     currentName: currentName,
+                                    currentGender: currentGender,
                                     birthDate: birthDate,
                                   ),
                                 ),

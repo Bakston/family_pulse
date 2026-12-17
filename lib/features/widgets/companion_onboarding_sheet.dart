@@ -3,16 +3,19 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/app_theme.dart';
 import '../../core/models/child_companion.dart';
 import '../../core/services/companion_service.dart';
+import 'companion_home_widget.dart';
 
 class CompanionOnboardingSheet extends StatefulWidget {
   final String childId;
   final String childName;
+  final String childGender;
   final DateTime? initialBirthDate;
 
   const CompanionOnboardingSheet({
     super.key,
     required this.childId,
     required this.childName,
+    this.childGender = 'boy',
     this.initialBirthDate,
   });
 
@@ -20,6 +23,7 @@ class CompanionOnboardingSheet extends StatefulWidget {
     required BuildContext context,
     required String childId,
     required String childName,
+    String childGender = 'boy',
     DateTime? initialBirthDate,
   }) async {
     final result = await showModalBottomSheet<bool>(
@@ -29,6 +33,7 @@ class CompanionOnboardingSheet extends StatefulWidget {
       builder: (sheetContext) => CompanionOnboardingSheet(
         childId: childId,
         childName: childName,
+        childGender: childGender,
         initialBirthDate: initialBirthDate,
       ),
     );
@@ -163,6 +168,38 @@ class _CompanionOnboardingSheetState extends State<CompanionOnboardingSheet> {
       case ZodiacElement.water:
         return Icons.water_drop_rounded;
     }
+  }
+
+  Widget _buildSignPreviewSprite(ZodiacSign sign, Color accentColor) {
+    final assetPath = CompanionHomeWidget.spriteAssetPath(
+      sign,
+      gender: widget.childGender,
+    );
+
+    return Container(
+      width: 76,
+      height: 76,
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: accentColor.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: accentColor.withValues(alpha: 0.4),
+          width: 1.2,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Image.asset(
+        assetPath,
+        fit: BoxFit.contain,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => Icon(
+          _elementIcon(sign.element),
+          size: 38,
+          color: accentColor,
+        ),
+      ),
+    );
   }
 
   List<String> _nameSuggestions(ZodiacSign sign) {
@@ -330,19 +367,7 @@ class _CompanionOnboardingSheetState extends State<CompanionOnboardingSheet> {
                         ),
                         child: Column(
                           children: [
-                            Container(
-                              width: 68,
-                              height: 68,
-                              decoration: BoxDecoration(
-                                color: accentColor.withValues(alpha: 0.18),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                _elementIcon(sign.element),
-                                size: 36,
-                                color: accentColor,
-                              ),
-                            ),
+                            _buildSignPreviewSprite(sign, accentColor),
                             const SizedBox(height: 10),
                             Text(
                               sign.title,

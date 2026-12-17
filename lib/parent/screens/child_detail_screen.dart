@@ -3,7 +3,9 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/models/child_companion.dart';
 import '../../core/services/app_log_service.dart';
+import '../../core/services/companion_service.dart';
 import '../../core/services/daily_tasks_service.dart';
 import '../../features/widgets/child_device_stats_card.dart';
 import '../../features/widgets/child_goal_actions.dart';
@@ -11,6 +13,7 @@ import '../../features/widgets/child_goal_card.dart';
 import '../../features/widgets/child_screen_time_card.dart';
 import '../../features/widgets/child_telemetry_card.dart';
 import '../../features/widgets/family_map_widget.dart';
+import '../../features/widgets/parent_companion_card.dart';
 import '../../features/widgets/user_avatar_widget.dart';
 import 'child_apps_screen.dart';
 import 'child_profile_edit_screen.dart';
@@ -112,6 +115,242 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
     );
   }
 
+  Future<void> _openCompanionExchangeSheet({
+    required String currentChildName,
+    required int currentStars,
+    required int sparksPerStar,
+    required bool exchangeEnabled,
+    required Map<dynamic, dynamic> rawExchangeRequests,
+  }) async {
+    bool enabled = exchangeEnabled;
+    final rateController = TextEditingController(text: sparksPerStar.toString());
+
+    final pendingEntries = <MapEntry<String, Map<dynamic, dynamic>>>[];
+    rawExchangeRequests.forEach((key, val) {
+      if (val is Map) {
+        final map = Map<dynamic, dynamic>.from(val);
+        if ((map['status']?.toString() ?? 'pending') == 'pending') {
+          pendingEntries.add(MapEntry(key.toString(), map));
+        }
+      }
+    });
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            final parsedRate = int.tryParse(rateController.text.trim()) ?? 0;
+            final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(20, 14, 20, bottomInset + 20),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade400,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        'Звёзды ↔ Искры • $currentChildName',
+                        style: const TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Баланс ребёнка: $currentStars ★',
+                        style: const TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'Разрешить запросы на обмен',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontFamily,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'Ребёнок запрашивает обмен, вы подтверждаете курс и перевод',
+                        ),
+                        value: enabled,
+                        onChanged: (v) => setSheetState(() => enabled = v),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: rateController,
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) => setSheetState(() {}),
+                        decoration: InputDecoration(
+                          labelText: 'Сколько % Искр начислять за 1 Звезду',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Пример: 10 ★ → +${parsedRate > 0 ? parsedRate * 10 : 0}% Искр',
+                        style: const TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      ElevatedButton(
+                        onPressed: () {
+                          final rate = int.tryParse(rateController.text.trim());
+                          if (rate == null || rate <= 0) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Укажите положительное число Искр за 1 ★',
+                                ),
+                              ),
+                            );
+                            return;
+                          }
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Заглушка курса: обмен ${enabled ? 'вкл' : 'выкл'}, 1 ★ = $rate% Искр',
+                              ),
+                            ),
+                          );
+                        },
+                        child: const Text('Сохранить курс (заглушка)'),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Запросы на обмен от ребёнка',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      if (pendingEntries.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 8),
+                          child: Text('Нет ожидающих подтверждения запросов'),
+                        )
+                      else
+                        ...pendingEntries.map((entry) {
+                          final reqId = entry.key;
+                          final data = entry.value;
+                          final stars = int.tryParse(
+                                data['starsRequested']?.toString() ?? '0',
+                              ) ??
+                              0;
+                          final sparks = int.tryParse(
+                                data['sparksExpected']?.toString() ?? '0',
+                              ) ??
+                              0;
+
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Запрос: $stars ★ → +$sparks% Искр',
+                                    style: const TextStyle(
+                                      fontFamily: AppTheme.fontFamily,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          onPressed: () {
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  'Заглушка отклонения запроса $reqId',
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                          child: const Text('Отклонить'),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: ElevatedButton(
+                                          onPressed: () {
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  'Заглушка одобрения ($reqId): списать $stars ★ и выдать +$sparks% Искр',
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                          child: const Text('Одобрить'),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    rateController.dispose();
+  }
+
+  String _resolveChildGender(Map<dynamic, dynamic> childData) {
+    final familyRole = childData['familyRole']?.toString().trim();
+    if (familyRole != null && familyRole.isNotEmpty) {
+      return AppTheme.resolveGenderFromRole(familyRole);
+    }
+    final rawGender = (childData['gender'] ?? childData['sex'])?.toString();
+    return ParentCompanionCard.resolveGenderPrefix(rawGender);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -153,6 +392,48 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
             final currentChildName =
                 childData['name']?.toString() ?? widget.childName;
             final childAvatarHash = childData['avatarHash']?.toString() ?? '';
+            final childGender = _resolveChildGender(childData);
+
+            final birthDate =
+                CompanionService.extractBirthDateFromChildMap(childData);
+            ChildCompanion? companion;
+            if (childData['companion'] is Map) {
+              companion = ChildCompanion.fromMap(
+                Map<dynamic, dynamic>.from(childData['companion'] as Map),
+                birthDate: birthDate,
+              );
+            }
+
+            final Map<dynamic, dynamic> rawExchangeRequests =
+                childData['exchangeRequests'] is Map
+                    ? Map<dynamic, dynamic>.from(
+                        childData['exchangeRequests'] as Map,
+                      )
+                    : {};
+
+            int pendingExchangeCount = 0;
+            rawExchangeRequests.forEach((_, val) {
+              if (val is Map &&
+                  (val['status']?.toString() ?? 'pending') == 'pending') {
+                pendingExchangeCount++;
+              }
+            });
+
+            int sparksPerStar = 2;
+            bool exchangeEnabled = true;
+            if (childData['companionExchange'] is Map) {
+              final exMap = Map<dynamic, dynamic>.from(
+                childData['companionExchange'] as Map,
+              );
+              final parsedRate =
+                  int.tryParse(exMap['sparksPerStar']?.toString() ?? '');
+              if (parsedRate != null && parsedRate > 0) {
+                sparksPerStar = parsedRate;
+              }
+              if (exMap['enabled'] is bool) {
+                exchangeEnabled = exMap['enabled'] as bool;
+              }
+            }
 
             Map<dynamic, dynamic> locData = {};
             if (childData['location'] != null) {
@@ -185,7 +466,6 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
 
             final double speedValueKmh = speed > 0 ? speed * 3.6 : 0.0;
 
-            // Парсинг геозон (важных точек: Дом, Школа, Кружки)
             final List<GeofencePoint> geofencesList = [];
             if (childData['geofences'] is Map) {
               final rawZones = Map<dynamic, dynamic>.from(
@@ -218,7 +498,6 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
               });
             }
 
-            // Данные цели, задач и запросов для виджета ChildGoalCard
             final goalMap = childData['goal'] is Map
                 ? Map<dynamic, dynamic>.from(childData['goal'] as Map)
                 : {};
@@ -369,7 +648,24 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                     ),
                     const SizedBox(height: 10),
 
-                    // 5. ЦЕЛИ И ЗАДАНИЯ
+                    // 5. КОМПАНЬОН РЕБЁНКА (ЗВЁЗДЫ ↔ ИСКРЫ)
+                    ParentCompanionCard(
+                      companion: companion,
+                      childGender: childGender,
+                      currentStars: currentPoints,
+                      pendingExchangeCount: pendingExchangeCount,
+                      sparksPerStar: sparksPerStar,
+                      onTap: () => _openCompanionExchangeSheet(
+                        currentChildName: currentChildName,
+                        currentStars: currentPoints,
+                        sparksPerStar: sparksPerStar,
+                        exchangeEnabled: exchangeEnabled,
+                        rawExchangeRequests: rawExchangeRequests,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // 6. ЦЕЛИ И ЗАДАНИЯ
                     ChildGoalCard(
                       goalTitle: goalTitle,
                       goalStatus: goalStatus,

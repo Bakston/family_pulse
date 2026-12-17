@@ -5,16 +5,31 @@ import '../../core/models/child_companion.dart';
 
 class CompanionHomeWidget extends StatelessWidget {
   final ChildCompanion? companion;
+  final String childGender;
   final VoidCallback onTap;
 
   const CompanionHomeWidget({
     super.key,
     required this.companion,
+    this.childGender = 'boy',
     required this.onTap,
   });
 
-  static String spriteAssetPath(ZodiacSign sign) {
-    return 'assets/companions/${sign.id}.png';
+  static String resolveGenderPrefix(String? gender) {
+    final normalized = (gender ?? '').trim().toLowerCase();
+    if (normalized == 'girl' ||
+        normalized == 'female' ||
+        normalized == 'daughter' ||
+        normalized.startsWith('дев') ||
+        normalized.startsWith('доч')) {
+      return 'girl';
+    }
+    return 'boy';
+  }
+
+  static String spriteAssetPath(ZodiacSign sign, {String? gender}) {
+    final prefix = resolveGenderPrefix(gender);
+    return 'assets/companions/zodiac_${prefix}_${sign.id}.png';
   }
 
   List<Color> _elementGradient(ZodiacElement element, bool isDark) {
@@ -81,18 +96,22 @@ class CompanionHomeWidget extends StatelessWidget {
   }
 
   double _levelBarValue(ChildCompanion item) {
-    // Показываем продвижение внутри текущей стадии (5 уровней на стадию)
     const int stageSpan = 5;
     final int baseLevel = item.stage.minLevel;
     return ((item.level - baseLevel + 1) / stageSpan).clamp(0.08, 1.0);
   }
 
+  String _headerText(ChildCompanion item) {
+    return '${item.stage.title} ${item.name}. Стихия: ${item.element.title}';
+  }
+
   String _moodText(ChildCompanion item) {
-    final streakPart = item.streakDays > 0 ? ' • 🔥 ${item.streakDays} дн.' : '';
-    if (item.isSleeping) {
-      return '${item.mood.label} (💤)$streakPart';
+    final baseMood =
+        item.isSleeping ? '${item.mood.label} (💤)' : item.mood.label;
+    if (item.streakDays > 0) {
+      return '$baseMood - ${item.streakDays} дн.';
     }
-    return '${item.mood.label}$streakPart';
+    return baseMood;
   }
 
   Widget _buildCompanionSprite(
@@ -100,10 +119,10 @@ class CompanionHomeWidget extends StatelessWidget {
     Color primaryText,
   ) {
     final glyph = _zodiacGlyph(sign);
-    final assetPath = spriteAssetPath(sign);
+    final assetPath = spriteAssetPath(sign, gender: childGender);
 
     return Padding(
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(6),
       child: Image.asset(
         assetPath,
         fit: BoxFit.contain,
@@ -111,7 +130,7 @@ class CompanionHomeWidget extends StatelessWidget {
         errorBuilder: (_, _, _) => Text(
           glyph,
           style: TextStyle(
-            fontSize: 24,
+            fontSize: 34,
             height: 1.0,
             color: primaryText,
           ),
@@ -138,15 +157,15 @@ class CompanionHomeWidget extends StatelessWidget {
           : Colors.black.withValues(alpha: 0.08);
       return Material(
         color: fallbackSurface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         child: InkWell(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(20),
           onTap: onTap,
           child: Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(20),
               border: Border.all(color: fallbackBorder),
             ),
             child: Row(
@@ -176,142 +195,107 @@ class CompanionHomeWidget extends StatelessWidget {
 
     final gradientColors = _elementGradient(item.element, isDark);
     final accent = _elementAccent(item.element, isDark);
-    final dividerColor = accent.withValues(alpha: 0.35);
 
     return Material(
       color: Colors.transparent,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(20),
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         onTap: onTap,
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: gradientColors,
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: accent.withValues(alpha: 0.42), width: 1.2),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: accent.withValues(alpha: 0.45), width: 1.4),
           ),
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Левая часть: STAGE -> спрайт знака зодиака -> NAME
-                SizedBox(
-                  width: 104,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        item.stage.title.toUpperCase(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontFamily,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
-                          color: accent,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: accent.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: accent.withValues(alpha: 0.45),
-                            width: 1.2,
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: _buildCompanionSprite(
-                          item.zodiacSign,
-                          primaryText,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontFamily,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: primaryText,
-                        ),
-                      ),
-                    ],
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: 96,
+                height: 112,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: accent.withValues(alpha: 0.5),
+                    width: 1.4,
                   ),
                 ),
-
-                // Вертикальный разделитель как на схеме
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: VerticalDivider(
-                    width: 1,
-                    thickness: 1.2,
-                    color: dividerColor,
-                  ),
+                alignment: Alignment.center,
+                child: _buildCompanionSprite(
+                  item.zodiacSign,
+                  primaryText,
                 ),
-
-                // Правая часть: LEVEL, XP, ENERGY, mood
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _MetricBarRow(
-                        label: 'LEVEL ${item.level}',
-                        value: _levelBarValue(item),
-                        barColor: accent,
-                        trackColor: accent.withValues(alpha: 0.18),
-                        textColor: primaryText,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _headerText(item),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontFamily,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: primaryText,
                       ),
-                      const SizedBox(height: 5),
-                      _MetricBarRow(
-                        label: 'XP ${item.xp}/${item.xpForNextLevel}',
-                        value: item.levelProgress,
-                        barColor: accent.withValues(alpha: 0.82),
-                        trackColor: accent.withValues(alpha: 0.18),
-                        textColor: primaryText,
+                    ),
+                    const SizedBox(height: 5),
+                    _MetricBarRow(
+                      label: 'Уровень ${item.level}',
+                      value: _levelBarValue(item),
+                      barColor: accent,
+                      trackColor: accent.withValues(alpha: 0.16),
+                      borderColor: accent.withValues(alpha: 0.45),
+                      textColor: primaryText,
+                    ),
+                    const SizedBox(height: 5),
+                    _MetricBarRow(
+                      label: 'Опыт ${item.xp}/${item.xpForNextLevel}',
+                      value: item.levelProgress,
+                      barColor: accent.withValues(alpha: 0.85),
+                      trackColor: accent.withValues(alpha: 0.16),
+                      borderColor: accent.withValues(alpha: 0.45),
+                      textColor: primaryText,
+                    ),
+                    const SizedBox(height: 5),
+                    _MetricBarRow(
+                      label: 'Энергия ${item.energy}%',
+                      value: item.energyProgress,
+                      barColor: item.isSleeping
+                          ? secondaryText
+                          : const Color(0xFF2E9E6B),
+                      trackColor: accent.withValues(alpha: 0.16),
+                      borderColor: accent.withValues(alpha: 0.45),
+                      textColor: primaryText,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _moodText(item),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontFamily,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: secondaryText,
                       ),
-                      const SizedBox(height: 5),
-                      _MetricBarRow(
-                        label: 'ENERGY ${item.energy}%',
-                        value: item.energyProgress,
-                        barColor: item.isSleeping
-                            ? secondaryText
-                            : const Color(0xFF2E9E6B),
-                        trackColor: accent.withValues(alpha: 0.18),
-                        textColor: primaryText,
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        _moodText(item),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontFamily,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: secondaryText,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -324,6 +308,7 @@ class _MetricBarRow extends StatelessWidget {
   final double value;
   final Color barColor;
   final Color trackColor;
+  final Color borderColor;
   final Color textColor;
 
   const _MetricBarRow({
@@ -331,6 +316,7 @@ class _MetricBarRow extends StatelessWidget {
     required this.value,
     required this.barColor,
     required this.trackColor,
+    required this.borderColor,
     required this.textColor,
   });
 
@@ -346,19 +332,28 @@ class _MetricBarRow extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontFamily: AppTheme.fontFamily,
-            fontSize: 10.5,
+            fontSize: 11.5,
             fontWeight: FontWeight.w700,
             color: textColor,
           ),
         ),
-        const SizedBox(height: 2),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(5),
-          child: LinearProgressIndicator(
-            value: value.clamp(0.0, 1.0),
-            minHeight: 6,
-            backgroundColor: trackColor,
-            valueColor: AlwaysStoppedAnimation<Color>(barColor),
+        const SizedBox(height: 3),
+        Container(
+          height: 11,
+          decoration: BoxDecoration(
+            color: trackColor,
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: borderColor, width: 1.2),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: value.clamp(0.0, 1.0),
+                child: Container(color: barColor),
+              ),
+            ),
           ),
         ),
       ],
