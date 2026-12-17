@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../child/screens/child_analytics_screen.dart';
@@ -6,72 +8,129 @@ class ChildDeviceStatsCard extends StatefulWidget {
   final bool isOnline;
   final String lastResponseText;
   final String protectionStatus;
+  final bool isProtectionActive;
   final String? childId;
   final String? childName;
   final VoidCallback? onTap;
   final VoidCallback? onOpenAnalytics;
   final String analyticsButtonLabel;
   final bool initiallyExpanded;
+  final bool initiallyLocked;
+  final ValueChanged<bool>? onLockChanged;
 
   const ChildDeviceStatsCard({
     super.key,
     required this.isOnline,
     required this.lastResponseText,
     this.protectionStatus = 'Активны',
+    this.isProtectionActive = true,
     this.childId,
     this.childName,
     this.onTap,
     this.onOpenAnalytics,
     this.analyticsButtonLabel = 'Аналитика и отчёты',
     this.initiallyExpanded = false,
+    this.initiallyLocked = false,
+    this.onLockChanged,
   });
 
   @override
   State<ChildDeviceStatsCard> createState() => _ChildDeviceStatsCardState();
 }
 
-class _ChildDeviceStatsCardState extends State<ChildDeviceStatsCard> {
-  late bool _isExpanded;
-  double _dragDelta = 0.0;
+class _ChildDeviceStatsCardState extends State<ChildDeviceStatsCard>
+    with SingleTickerProviderStateMixin {
+  static const double _sheetHeight = 148.0;
+  // Уже основного листа на 10px с каждого края
+  static const double _sheetHorizontalInset = 10.0;
+  static const double _cutoutRadius = 24.0;
+  static const double _peekHeight = 56.0;
+  static const double _topOverlap = 32.0;
+  static const double _bottomHandleHeight = 32.0;
+  // Симметричный зазор между нижним разделителем и вершиной выреза
+  static const double _dividerToCutoutGap = 14.0;
+  static const double _folderBorderWidth = 1.2;
+
+  static const Color _folderSurface = Color(0xFFFFF3D6);
+  static const Color _folderDivider = Color(0xFFE8CE96);
+  static const Color _sheetSurface = Colors.white;
+  static const Color _buttonSurface = Color(0xFFF9FAFB);
+  static const Color _buttonBorder = Color(0xFFE5E7EB);
+  static const Color _textPrimary = Color(0xFF1F2937);
+
+  late final AnimationController _controller;
+  late bool _isLocked;
 
   @override
   void initState() {
     super.initState();
-    _isExpanded = widget.initiallyExpanded;
+    _isLocked = widget.initiallyLocked;
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+      value: (!_isLocked && widget.initiallyExpanded) ? 1.0 : 0.0,
+    );
   }
 
-  void _setExpanded(bool value) {
-    if (_isExpanded == value) return;
-    setState(() => _isExpanded = value);
+  @override
+  void didUpdateWidget(covariant ChildDeviceStatsCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initiallyLocked != widget.initiallyLocked) {
+      setLocked(widget.initiallyLocked, notify: false);
+    }
   }
 
-  void _toggleExpanded() {
-    setState(() => _isExpanded = !_isExpanded);
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void setLocked(bool value, {bool notify = true}) {
+    if (_isLocked == value) return;
+    setState(() {
+      _isLocked = value;
+    });
+    if (_isLocked) {
+      _controller.reverse();
+    }
+    if (notify) {
+      widget.onLockChanged?.call(_isLocked);
+    }
+  }
+
+  void _toggle() {
     widget.onTap?.call();
-  }
-
-  void _handleVerticalDragUpdate(DragUpdateDetails details) {
-    _dragDelta += details.delta.dy;
-    if (!_isExpanded && _dragDelta > 16) {
-      _dragDelta = 0.0;
-      _setExpanded(true);
-    } else if (_isExpanded && _dragDelta < -16) {
-      _dragDelta = 0.0;
-      _setExpanded(false);
+    if (_isLocked) return;
+    if (_controller.value >= 0.5) {
+      _controller.reverse();
+    } else {
+      _controller.forward();
     }
   }
 
-  void _handleVerticalDragEnd(DragEndDetails details) {
-    final vy = details.primaryVelocity ?? 0.0;
-    if (vy > 160) {
-      _setExpanded(true);
-    } else if (vy < -160) {
-      _setExpanded(false);
-    }
-    _dragDelta = 0.0;
+  void _onVerticalDragUpdate(DragUpdateDetails details) {
+    if (_isLocked) return;
+    final delta = (details.primaryDelta ?? 0) / _sheetHeight;
+    _controller.value = (_controller.value + delta).clamp(0.0, 1.0);
   }
 
-  void _handleAnalyticsTap(BuildContext context) {
+  void _onVerticalDragEnd(DragEndDetails details) {
+    if (_isLocked) return;
+    final velocity = details.primaryVelocity ?? 0;
+
+    if (velocity > 240) {
+      _controller.forward();
+    } else if (velocity < -240) {
+      _controller.reverse();
+    } else if (_controller.value >= 0.35) {
+      _controller.forward();
+    } else {
+      _controller.reverse();
+    }
+  }
+
+  void _handleAnalyticsPressed(BuildContext context) {
     if (widget.onOpenAnalytics != null) {
       widget.onOpenAnalytics!();
       return;
@@ -97,174 +156,161 @@ class _ChildDeviceStatsCardState extends State<ChildDeviceStatsCard> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final topSurface = Colors.white.withValues(alpha: 0.92);
-    final drawerSurface = Colors.white.withValues(alpha: 0.88);
-    final softBorder = Colors.blueGrey.withValues(alpha: 0.16);
-
-    final onlineLabel = widget.isOnline ? 'В сети' : 'Не в сети';
+  Widget _buildStaticFolder() {
+    final onlineLabel = widget.isOnline ? 'В сети' : 'Ожидание сигнала';
     final onlineColor =
-        widget.isOnline ? Colors.green.shade600 : Colors.orange.shade700;
+        widget.isOnline ? const Color(0xFF1E8E3E) : const Color(0xFFDC2626);
+    final protectionColor = widget.isProtectionActive
+        ? const Color(0xFF1682D4)
+        : const Color(0xFF64748B);
+    const neutralIconColor = Color(0xFF475569);
 
-    return GestureDetector(
-      onVerticalDragUpdate: _handleVerticalDragUpdate,
-      onVerticalDragEnd: _handleVerticalDragEnd,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Верхняя карточка с выемкой-язычком снизу по центру
-          Stack(
-            alignment: Alignment.bottomCenter,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Card(
-                  elevation: 4,
-                  margin: EdgeInsets.zero,
-                  color: topSurface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(18),
-                    onTap: _toggleExpanded,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text(
-                            'Статистика устройства',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.black87,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          const Divider(height: 1),
-                          const SizedBox(height: 10),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                            children: [
-                              _TopStatusItem(
-                                icon: Icons.wifi_tethering_rounded,
-                                color: onlineColor,
-                                label: onlineLabel,
-                              ),
-                              _TopStatusItem(
-                                icon: Icons.shield_outlined,
-                                color: Colors.blue.shade700,
-                                label: widget.protectionStatus,
-                              ),
-                              _TopStatusItem(
-                                icon: Icons.update_rounded,
-                                color: Colors.blueGrey.shade600,
-                                label: widget.lastResponseText,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          const Divider(height: 1),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              _CenterNotchChevron(
-                surfaceColor: topSurface,
-                borderColor: softBorder,
-                isExpanded: _isExpanded,
-                onTap: _toggleExpanded,
-              ),
-            ],
-          ),
-
-          // Лёгкий «просвет» нижней панели в свёрнутом состоянии (как на левом скетче)
-          if (!_isExpanded)
-            GestureDetector(
-              onTap: () => _setExpanded(true),
-              child: Container(
-                height: 7,
-                margin: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: drawerSurface,
-                  borderRadius: const BorderRadius.vertical(
-                    bottom: Radius.circular(14),
-                  ),
-                  border: Border.all(color: softBorder),
+    return CustomPaint(
+      painter: const _FolderBodyPainter(
+        bodyColor: _folderSurface,
+        borderColor: _folderDivider,
+        borderWidth: _folderBorderWidth,
+        radius: 28.0,
+        cutoutRadius: _cutoutRadius,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(18, 14, 18, 8),
+              child: Text(
+                'Статистика устройства',
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: _textPrimary,
                 ),
               ),
             ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 18),
+              child: Divider(
+                height: 1,
+                thickness: 1,
+                color: _folderDivider,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                12,
+                14,
+                12,
+                _dividerToCutoutGap,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _MetricColumn(
+                      icon: Icons.wifi_tethering_rounded,
+                      iconColor: onlineColor,
+                      label: onlineLabel,
+                    ),
+                  ),
+                  Expanded(
+                    child: _MetricColumn(
+                      icon: Icons.shield_outlined,
+                      iconColor: protectionColor,
+                      label: widget.protectionStatus,
+                    ),
+                  ),
+                  Expanded(
+                    child: _MetricColumn(
+                      icon: Icons.history_rounded,
+                      iconColor: neutralIconColor,
+                      label: widget.lastResponseText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 18),
+              child: Divider(
+                height: 1,
+                thickness: 1,
+                color: _folderDivider,
+              ),
+            ),
+            const SizedBox(
+              height: _cutoutRadius + _dividerToCutoutGap,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-          // Выдвижная нижняя панель (раскрывается тапом или свайпом вниз)
-          AnimatedSize(
-            duration: const Duration(milliseconds: 240),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: !_isExpanded
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Card(
-                      elevation: 3,
-                      margin: EdgeInsets.zero,
-                      color: drawerSurface,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                        side: BorderSide(color: softBorder),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                onPressed: () => _handleAnalyticsTap(context),
-                                icon: const Icon(Icons.insights_rounded, size: 18),
-                                label: Text(
-                                  widget.analyticsButtonLabel,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: Colors.blue.shade700,
-                                  backgroundColor:
-                                      Colors.white.withValues(alpha: 0.7),
-                                  side: BorderSide(color: Colors.blue.shade200),
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 12),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            InkWell(
-                              borderRadius: BorderRadius.circular(10),
-                              onTap: () => _setExpanded(false),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 18,
-                                  vertical: 2,
-                                ),
-                                child: Icon(
-                                  Icons.keyboard_arrow_up_rounded,
-                                  size: 22,
-                                  color: Colors.black87,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+  Widget _buildSheetBody(BuildContext context, double t) {
+    return Container(
+      height: _sheetHeight,
+      padding: const EdgeInsets.fromLTRB(16, 44, 16, 8),
+      decoration: BoxDecoration(
+        color: _sheetSurface,
+        borderRadius: const BorderRadius.vertical(
+          bottom: Radius.circular(24),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.12),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: () => _handleAnalyticsPressed(context),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: _buttonSurface,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                side: const BorderSide(
+                  color: _buttonBorder,
+                  width: 1.2,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                foregroundColor: _textPrimary,
+              ),
+              child: Text(
+                widget.analyticsButtonLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: _isLocked
+                ? const Icon(
+                    Icons.lock_rounded,
+                    size: 20,
+                    color: _textPrimary,
+                  )
+                : Transform.rotate(
+                    angle: t * math.pi,
+                    child: const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 22,
+                      color: _textPrimary,
                     ),
                   ),
           ),
@@ -272,89 +318,205 @@ class _ChildDeviceStatsCardState extends State<ChildDeviceStatsCard> {
       ),
     );
   }
-}
 
-class _CenterNotchChevron extends StatelessWidget {
-  final Color surfaceColor;
-  final Color borderColor;
-  final bool isExpanded;
-  final VoidCallback onTap;
+  Widget _buildBottomHandleZone(double handleHeight) {
+    if (handleHeight <= 0) return const SizedBox.shrink();
 
-  const _CenterNotchChevron({
-    required this.surfaceColor,
-    required this.borderColor,
-    required this.isExpanded,
-    required this.onTap,
-  });
+    return Positioned(
+      left: _sheetHorizontalInset,
+      right: _sheetHorizontalInset,
+      bottom: 0,
+      height: handleHeight,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _isLocked ? null : _toggle,
+        onVerticalDragUpdate: _isLocked ? null : _onVerticalDragUpdate,
+        onVerticalDragEnd: _isLocked ? null : _onVerticalDragEnd,
+        child: const SizedBox.expand(),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        width: 56,
-        height: 24,
-        decoration: BoxDecoration(
-          color: surfaceColor,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(16),
-            bottom: Radius.circular(12),
-          ),
-          border: Border.all(color: borderColor),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.08),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        alignment: Alignment.center,
-        child: Icon(
-          isExpanded
-              ? Icons.keyboard_arrow_up_rounded
-              : Icons.keyboard_arrow_down_rounded,
-          size: 20,
-          color: Colors.black87,
-        ),
+    final staticFolder = _buildStaticFolder();
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
+      child: AnimatedBuilder(
+        animation: _controller,
+        child: staticFolder,
+        builder: (context, folderChild) {
+          final t = _isLocked ? 0.0 : _controller.value.clamp(0.0, 1.0);
+          final travelDistance = _sheetHeight - _peekHeight;
+          final currentVisibleSheetHeight =
+              _isLocked ? _peekHeight : (_peekHeight + travelDistance * t);
+          final belowFolderHeight =
+              math.max(0.0, currentVisibleSheetHeight - _topOverlap);
+          final handleHeight = math.min(_bottomHandleHeight, belowFolderHeight);
+
+          return Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.topCenter,
+            children: [
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  folderChild!,
+                  SizedBox(height: belowFolderHeight),
+                ],
+              ),
+              if (belowFolderHeight > 0)
+                Positioned(
+                  left: _sheetHorizontalInset,
+                  right: _sheetHorizontalInset,
+                  bottom: 0,
+                  child: _buildSheetBody(context, t),
+                ),
+              if (belowFolderHeight > 0)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  child: IgnorePointer(
+                    child: folderChild,
+                  ),
+                ),
+              _buildBottomHandleZone(handleHeight),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
-class _TopStatusItem extends StatelessWidget {
+class _FolderBodyPainter extends CustomPainter {
+  final Color bodyColor;
+  final Color borderColor;
+  final double borderWidth;
+  final double radius;
+  final double cutoutRadius;
+
+  const _FolderBodyPainter({
+    required this.bodyColor,
+    required this.borderColor,
+    this.borderWidth = 1.2,
+    required this.radius,
+    required this.cutoutRadius,
+  });
+
+  Path _buildFolderPath(Size size) {
+    final left = 0.0;
+    final top = 0.0;
+    final right = size.width;
+    final bottom = size.height;
+    final r = math.min(radius, (bottom - top) / 2);
+    final cx = size.width / 2;
+    final cr = math.min(cutoutRadius, (right - left) / 4);
+
+    return Path()
+      ..moveTo(left, top + r)
+      ..arcToPoint(
+        Offset(left + r, top),
+        radius: Radius.circular(r),
+        clockwise: true,
+      )
+      ..lineTo(right - r, top)
+      ..arcToPoint(
+        Offset(right, top + r),
+        radius: Radius.circular(r),
+        clockwise: true,
+      )
+      ..lineTo(right, bottom - r)
+      ..arcToPoint(
+        Offset(right - r, bottom),
+        radius: Radius.circular(r),
+        clockwise: true,
+      )
+      ..lineTo(cx + cr, bottom)
+      ..arcToPoint(
+        Offset(cx - cr, bottom),
+        radius: Radius.circular(cr),
+        clockwise: false,
+      )
+      ..lineTo(left + r, bottom)
+      ..arcToPoint(
+        Offset(left, bottom - r),
+        radius: Radius.circular(r),
+        clockwise: true,
+      )
+      ..close();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = _buildFolderPath(size);
+
+    canvas.drawShadow(
+      path.shift(const Offset(0, 4)),
+      Colors.black.withValues(alpha: 0.28),
+      12.0,
+      true,
+    );
+
+    final fillPaint = Paint()
+      ..color = bodyColor
+      ..style = PaintingStyle.fill;
+
+    canvas.drawPath(path, fillPaint);
+
+    if (borderWidth > 0) {
+      final borderPaint = Paint()
+        ..color = borderColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = borderWidth
+        ..strokeJoin = StrokeJoin.round;
+
+      canvas.drawPath(path, borderPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _FolderBodyPainter oldDelegate) {
+    return bodyColor != oldDelegate.bodyColor ||
+        borderColor != oldDelegate.borderColor ||
+        borderWidth != oldDelegate.borderWidth ||
+        radius != oldDelegate.radius ||
+        cutoutRadius != oldDelegate.cutoutRadius;
+  }
+}
+
+class _MetricColumn extends StatelessWidget {
   final IconData icon;
-  final Color color;
+  final Color iconColor;
   final String label;
 
-  const _TopStatusItem({
+  const _MetricColumn({
     required this.icon,
-    required this.color,
+    required this.iconColor,
     required this.label,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: color, size: 28),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: Colors.black87,
-            ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 34, color: iconColor),
+        const SizedBox(height: 8),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF1F2937),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
