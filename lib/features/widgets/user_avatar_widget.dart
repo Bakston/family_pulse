@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
+
+import '../../core/services/github_update_service.dart';
 
 class UserAvatarWidget extends StatefulWidget {
   final String? avatarBase64;
@@ -11,6 +14,7 @@ class UserAvatarWidget extends StatefulWidget {
   final double borderWidth;
   final Color borderColor;
   final bool showShadow;
+  final ValueNotifier<UpdateActivityState>? updateNotifier;
 
   const UserAvatarWidget({
     super.key,
@@ -22,6 +26,7 @@ class UserAvatarWidget extends StatefulWidget {
     this.borderWidth = 0,
     this.borderColor = Colors.white,
     this.showShadow = true,
+    this.updateNotifier,
   });
 
   @override
@@ -30,7 +35,8 @@ class UserAvatarWidget extends StatefulWidget {
 
 class _UserAvatarWidgetState extends State<UserAvatarWidget> {
   Uint8List? _cachedBytes;
-  String? _lastBase64;
+  String? _lastRaw;
+  bool _isNetwork = false;
 
   @override
   void initState() {
@@ -47,27 +53,54 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
   }
 
   void _decodeImage() {
-    final raw = widget.avatarBase64;
-    if (raw == null || raw.isEmpty) {
+    final raw = widget.avatarBase64?.trim() ?? '';
+    if (raw.isEmpty) {
       _cachedBytes = null;
-      _lastBase64 = null;
+      _lastRaw = null;
+      _isNetwork = false;
       return;
     }
-    if (raw == _lastBase64 && _cachedBytes != null) return;
+    if (raw == _lastRaw) return;
 
+    _lastRaw = raw;
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      _isNetwork = true;
+      _cachedBytes = null;
+      return;
+    }
+
+    _isNetwork = false;
     try {
-      _cachedBytes = base64Decode(raw);
-      _lastBase64 = raw;
+      final cleanBase64 = raw.contains(',') ? raw.split(',').last : raw;
+      _cachedBytes = base64Decode(cleanBase64);
     } catch (e) {
       debugPrint('Ошибка декодирования Base64 аватарки: $e');
       _cachedBytes = null;
-      _lastBase64 = null;
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final avatar = CircleAvatar(
+  Widget _buildBaseAvatar() {
+    if (_isNetwork && _lastRaw != null) {
+      return ClipOval(
+        child: Image.network(
+          _lastRaw!,
+          width: widget.radius * 2,
+          height: widget.radius * 2,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => CircleAvatar(
+            radius: widget.radius,
+            backgroundColor: widget.fallbackBackgroundColor,
+            child: Icon(
+              widget.fallbackIcon,
+              size: widget.radius * 1.1,
+              color: widget.fallbackIconColor,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return CircleAvatar(
       radius: widget.radius,
       backgroundColor: widget.fallbackBackgroundColor,
       backgroundImage: _cachedBytes != null ? MemoryImage(_cachedBytes!) : null,
@@ -79,6 +112,10 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
             )
           : null,
     );
+  }
+
+  Widget _buildStaticAvatar() {
+    final avatar = _buildBaseAvatar();
 
     if (widget.borderWidth > 0) {
       return Container(
@@ -103,5 +140,68 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
     }
 
     return avatar;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final notifier = widget.updateNotifier;
+    if (notifier == null) {
+      return _buildStaticAvatar();
+    }
+
+    final size = (widget.radius + widget.borderWidth) * 2;
+    final innerSize = size - 6;
+
+    return ValueListenableBuilder<UpdateActivityState>(
+      valueListenable: notifier,
+      builder: (context, state, _) {
+        if (state.stage == UpdateActivityStage.idle) {
+          return _buildStaticAvatar();
+        }
+
+        final isDownloading = state.stage == UpdateActivityStage.downloading;
+        final ringColor =
+            isDownloading ? Colors.blue.shade500 : Colors.green.shade600;
+        final bgColor = isDownloading
+            ? Colors.blue.shade700.withValues(alpha: 0.92)
+            : Colors.green.shade700.withValues(alpha: 0.92);
+        final icon = isDownloading
+            ? Icons.download_rounded
+            : Icons.system_update_rounded;
+
+        return SizedBox(
+          width: size,
+          height: size,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              SizedBox(
+                width: size,
+                height: size,
+                child: CircularProgressIndicator(
+                  value: isDownloading ? state.progress : (state.progress ?? 1.0),
+                  strokeWidth: 3.0,
+                  color: ringColor,
+                  backgroundColor: ringColor.withValues(alpha: 0.22),
+                ),
+              ),
+              ClipOval(
+                child: Container(
+                  width: innerSize,
+                  height: innerSize,
+                  color: bgColor,
+                  alignment: Alignment.center,
+                  child: Icon(
+                    icon,
+                    color: Colors.white,
+                    size: innerSize * 0.48,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 }

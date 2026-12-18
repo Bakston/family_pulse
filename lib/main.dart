@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:ui';
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/app_theme.dart';
@@ -37,6 +39,7 @@ void main() {
     ]);
 
     await Firebase.initializeApp();
+    await _ensureFirebaseAuthSignedIn();
     await ChatNotificationService.handleInitialLaunchIfNeeded();
 
     final prefs = await SharedPreferences.getInstance();
@@ -61,6 +64,21 @@ void main() {
   }, (Object error, StackTrace stack) {
     AppLogService.error('DART_ZONE', error, stack);
   });
+}
+
+Future<void> _ensureFirebaseAuthSignedIn() async {
+  try {
+    final auth = FirebaseAuth.instance;
+    if (auth.currentUser != null) return;
+
+    final credential = await auth.signInAnonymously();
+    AppLogService.info(
+      'AUTH_BOOT',
+      'Анонимная сессия Firebase активна: ${credential.user?.uid}',
+    );
+  } catch (e, s) {
+    AppLogService.error('AUTH_BOOT', e, s);
+  }
 }
 
 Future<void> _bootstrapChildChatNotifications(String childId) async {
@@ -104,7 +122,8 @@ class FamilyPulseApp extends StatefulWidget {
   State<FamilyPulseApp> createState() => _FamilyPulseAppState();
 }
 
-class _FamilyPulseAppState extends State<FamilyPulseApp> with WidgetsBindingObserver {
+class _FamilyPulseAppState extends State<FamilyPulseApp>
+    with WidgetsBindingObserver {
   bool _wasUnlockedBeforePause = false;
 
   @override
@@ -114,7 +133,7 @@ class _FamilyPulseAppState extends State<FamilyPulseApp> with WidgetsBindingObse
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final context = navigatorKey.currentContext;
       if (context != null) {
-        GithubUpdateService.checkForUpdates(context, silent: true);
+        GithubUpdateService.attachContext(context);
       }
     });
   }

@@ -1,18 +1,39 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/services/app_control_service.dart';
+import 'folder_card_shell.dart';
 
-class ChildScreenTimeCard extends StatelessWidget {
+class ChildScreenTimeCard extends StatefulWidget {
   final String childName;
   final Map<dynamic, dynamic> childData;
   final VoidCallback onConfigurePressed;
+  final bool initiallyExpanded;
+  final bool initiallyLocked;
+  final ValueChanged<bool>? onLockChanged;
+  final GlobalKey<FolderCardShellState>? shellKey;
 
   const ChildScreenTimeCard({
     super.key,
     required this.childName,
     required this.childData,
     required this.onConfigurePressed,
+    this.initiallyExpanded = false,
+    this.initiallyLocked = false,
+    this.onLockChanged,
+    this.shellKey,
   });
+
+  @override
+  State<ChildScreenTimeCard> createState() => _ChildScreenTimeCardState();
+}
+
+class _ChildScreenTimeCardState extends State<ChildScreenTimeCard> {
+  static const double _cutoutRadius = 24.0;
+  static const double _dividerToCutoutGap = 14.0;
+
+  static const Color _buttonSurface = Color(0xFFF9FAFB);
+  static const Color _buttonBorder = Color(0xFFE5E7EB);
+  static const Color _textPrimary = Color(0xFF1F2937);
 
   static const List<Color> _paletteColors = [
     Colors.deepPurple,
@@ -23,6 +44,10 @@ class ChildScreenTimeCard extends StatelessWidget {
     Colors.pink,
     Colors.indigo,
   ];
+
+  void setLocked(bool value, {bool notify = true}) {
+    widget.shellKey?.currentState?.setLocked(value, notify: notify);
+  }
 
   String _formatDurationRu(int minutes) {
     if (minutes <= 0) return '0 мин';
@@ -99,9 +124,9 @@ class ChildScreenTimeCard extends StatelessWidget {
     collectFrom(appMap['launches']);
     collectFrom(appMap['sessions']);
 
-    if (childData['screenTimeLogs'] is Map) {
+    if (widget.childData['screenTimeLogs'] is Map) {
       final logsByDate = Map<dynamic, dynamic>.from(
-        childData['screenTimeLogs'] as Map,
+        widget.childData['screenTimeLogs'] as Map,
       );
       final dayNode = logsByDate[todayStr];
       if (dayNode is Map) {
@@ -161,8 +186,7 @@ class ChildScreenTimeCard extends StatelessWidget {
     BuildContext context,
     Map<String, dynamic> appItem,
   ) {
-    final launches =
-        (appItem['launches'] as List?) ?? const [];
+    final launches = (appItem['launches'] as List?) ?? const [];
     final appName = appItem['appName'] as String;
     final category = appItem['category'] as String;
     final totalMins = appItem['minutes'] as int;
@@ -286,9 +310,9 @@ class ChildScreenTimeCard extends StatelessWidget {
     }
 
     final List appsList = [];
-    if (childData['installedApps'] is Map) {
+    if (widget.childData['installedApps'] is Map) {
       final appsMap = Map<dynamic, dynamic>.from(
-        childData['installedApps'] as Map,
+        widget.childData['installedApps'] as Map,
       );
       appsMap.forEach((key, val) {
         final keyStr = key.toString();
@@ -346,7 +370,7 @@ class ChildScreenTimeCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Экранное время: $childName',
+                  'Экранное время: ${widget.childName}',
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
@@ -374,8 +398,7 @@ class ChildScreenTimeCard extends StatelessWidget {
                           itemBuilder: (context, idx) {
                             final item = appsList[idx];
                             final mins = item['minutes'] as int;
-                            final launches =
-                                item['launches'] as List;
+                            final launches = item['launches'] as List;
 
                             return Material(
                               type: MaterialType.transparency,
@@ -437,153 +460,201 @@ class ChildScreenTimeCard extends StatelessWidget {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final categories = AppControlService.getOrderedCategories(childData);
-    final catStats = AppControlService.calculateCategoryMinutes(childData);
-    final totalMins = catStats['total'] ?? 0;
-
-    return Card(
-      elevation: 4,
-      color: Colors.white.withValues(alpha: 0.92),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => _openDetailsSheet(context, categories),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.bar_chart_rounded,
-                          color: Colors.indigo,
-                          size: 20,
-                        ),
-                        SizedBox(width: 6),
-                        Text(
-                          'Экранное время сегодня',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.black87,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      color: Colors.black45,
-                      size: 20,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                ...List.generate(categories.length, (idx) {
-                  final cat = categories[idx];
-                  final catId = cat['id'].toString();
-                  final catTitle = cat['title'].toString();
-                  final mins = catStats[catId] ?? 0;
-                  final color = _paletteColors[idx % _paletteColors.length];
-                  final double ratio = totalMins > 0
-                      ? (mins / totalMins).clamp(0.0, 1.0)
-                      : 0.0;
-
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 82,
-                          child: Text(
-                            catTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: Colors.black87,
-                            ),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 52,
-                          child: Text(
-                            _formatDurationRu(mins),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Colors.black54,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: LinearProgressIndicator(
-                              value: ratio,
-                              minHeight: 8,
-                              backgroundColor: Colors.grey.shade200,
-                              valueColor: AlwaysStoppedAnimation<Color>(color),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
-                const Divider(height: 14),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Итого:',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                      ),
-                    ),
-                    Text(
-                      AppControlService.formatTotalDuration(totalMins),
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.blue.shade700,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.indigo.shade700,
-                      side: BorderSide(color: Colors.indigo.shade200),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    onPressed: onConfigurePressed,
-                    icon: const Icon(Icons.phonelink_lock_rounded, size: 18),
-                    label: const Text(
-                      'Настроить экранное время',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+  Widget _buildHeader() {
+    return const Padding(
+      padding: EdgeInsets.fromLTRB(18, 14, 18, 8),
+      child: Text(
+        'Экранное время сегодня',
+        textAlign: TextAlign.center,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: _textPrimary,
         ),
       ),
+    );
+  }
+
+  Widget _buildBody(
+    String totalLabel,
+    List<dynamic> categories,
+    Map<String, int> catStats,
+    int totalMins,
+  ) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            14,
+            12,
+            14,
+            _dividerToCutoutGap,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 96,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.schedule_rounded,
+                      size: 36,
+                      color: Colors.indigo.shade600,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      totalLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: _textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: List.generate(categories.length, (idx) {
+                    final cat = categories[idx];
+                    final catId = cat['id'].toString();
+                    final catTitle = cat['title'].toString();
+                    final mins = catStats[catId] ?? 0;
+                    final color = _paletteColors[idx % _paletteColors.length];
+                    final double ratio = totalMins > 0
+                        ? (mins / totalMins).clamp(0.0, 1.0)
+                        : 0.0;
+
+                    return Padding(
+                      padding: EdgeInsets.only(
+                        bottom: idx == categories.length - 1 ? 0 : 7,
+                      ),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 62,
+                            child: Text(
+                              catTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: _textPrimary,
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 44,
+                            child: Text(
+                              _formatDurationRu(mins),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: Colors.black54,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: LinearProgressIndicator(
+                                value: ratio,
+                                minHeight: 7,
+                                backgroundColor: const Color(0xFFE8CE96)
+                                    .withValues(alpha: 0.45),
+                                valueColor:
+                                    AlwaysStoppedAnimation<Color>(color),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: _cutoutRadius + _dividerToCutoutGap),
+      ],
+    );
+  }
+
+  Widget _buildNav(BuildContext context, List<dynamic> categories) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        OutlinedButton.icon(
+          onPressed: () => _openDetailsSheet(context, categories),
+          icon: const Icon(Icons.bar_chart_rounded, size: 18),
+          label: const Text('Подробнее'),
+          style: OutlinedButton.styleFrom(
+            backgroundColor: _buttonSurface,
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            side: const BorderSide(color: _buttonBorder, width: 1.2),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            foregroundColor: _textPrimary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: widget.onConfigurePressed,
+          icon: const Icon(Icons.phonelink_lock_rounded, size: 18),
+          label: const Text('Настроить экранное время'),
+          style: OutlinedButton.styleFrom(
+            backgroundColor: _buttonSurface,
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            side: const BorderSide(color: _buttonBorder, width: 1.2),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            foregroundColor: _textPrimary,
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final categories = AppControlService.getOrderedCategories(widget.childData);
+    final rawStats =
+        AppControlService.calculateCategoryMinutes(widget.childData);
+    final catStats = <String, int>{
+      for (final entry in rawStats.entries)
+        entry.key.toString(): int.tryParse(entry.value.toString()) ?? 0,
+    };
+    final totalMins = catStats['total'] ?? 0;
+    final totalLabel = AppControlService.formatTotalDuration(totalMins);
+
+    return FolderCardShell(
+      key: widget.shellKey,
+      initiallyExpanded: widget.initiallyExpanded,
+      initiallyLocked: widget.initiallyLocked,
+      onLockChanged: widget.onLockChanged,
+      cutoutRadius: _cutoutRadius,
+      navTopPadding: 10.0,
+      navBottomPadding: 6.0,
+      handleHeight: 34.0,
+      header: _buildHeader(),
+      body: _buildBody(totalLabel, categories, catStats, totalMins),
+      nav: _buildNav(context, categories),
     );
   }
 }

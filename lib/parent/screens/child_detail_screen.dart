@@ -4,14 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/models/child_companion.dart';
-import '../../core/services/app_log_service.dart';
 import '../../core/services/companion_service.dart';
 import '../../core/services/daily_tasks_service.dart';
 import '../../features/widgets/child_device_stats_card.dart';
 import '../../features/widgets/child_goal_actions.dart';
 import '../../features/widgets/child_goal_card.dart';
+import '../../features/widgets/child_location_folder_card.dart';
 import '../../features/widgets/child_screen_time_card.dart';
-import '../../features/widgets/child_telemetry_card.dart';
 import '../../features/widgets/family_map_widget.dart';
 import '../../features/widgets/parent_companion_card.dart';
 import '../../features/widgets/user_avatar_widget.dart';
@@ -355,7 +354,6 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        // 1. ФИРМЕННЫЙ ФОН
         Positioned.fill(
           child: Image.asset(
             AppTheme.parentBackgroundAsset,
@@ -376,8 +374,6 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
         Positioned.fill(
           child: Container(color: Colors.black.withValues(alpha: 0.4)),
         ),
-
-        // 2. ОСНОВНОЙ ЭКРАН С ПОДПИСКОЙ НА ПРОФИЛЬ РЕБЁНКА
         StreamBuilder<DatabaseEvent>(
           stream: _childRef.onValue,
           builder: (context, childSnapshot) {
@@ -460,10 +456,6 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
             final bool isCharging = locData['isCharging'] == true;
 
             final bool hasCoords = lat != null && lng != null;
-            final LatLng childPosition = hasCoords
-                ? LatLng(lat, lng)
-                : const LatLng(56.8389, 60.6057);
-
             final double speedValueKmh = speed > 0 ? speed * 3.6 : 0.0;
 
             final List<GeofencePoint> geofencesList = [];
@@ -588,58 +580,32 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 24.0),
                   children: [
-                    // 1. СТАТИСТИКА УСТРОЙСТВА (В САМОМ ВЕРХУ)
                     ChildDeviceStatsCard(
                       isOnline: hasCoords,
                       lastResponseText: _formatTimestamp(timestamp),
-                      childId: widget.childId,
-                      childName: currentChildName,
-                    ),
-                    const SizedBox(height: 10),
-
-                    // 2. ЕДИНЫЙ ВИДЖЕТ КАРТЫ И ГЕОЛОКАЦИИ (МАРШРУТ / МЕСТА / ИСТОРИЯ)
-                    FamilyMapWidget(
-                      showLocationPanel: true,
-                      childId: widget.childId,
-                      childName: currentChildName,
-                      childAvatarBase64: childAvatarHash,
-                      center: childPosition,
-                      markerPoint: hasCoords ? childPosition : null,
-                      initialZoom: 16.0,
-                      followMarker: true,
-                      showDefaultMarker: false,
-                      userAgentPackageName: 'com.familypulse.app',
-                      tileUrlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      accuracy: accuracy,
-                      speedKmh: speedValueKmh,
-                      formattedTimestamp: _formatTimestamp(timestamp),
-                      geofences: geofencesList,
+                      batteryLevel: batteryLevel,
+                      isCharging: isCharging,
                       onForceRefresh: () async {
                         await _childRef.child('commands').update({
                           'forceLocationAt': ServerValue.timestamp,
                         });
                       },
-                      onTileError: (errorCount) {
-                        AppLogService.error(
-                          'MAP_TILE',
-                          'Ошибок загрузки тайлов: $errorCount',
-                          null,
-                        );
-                      },
+                      childId: widget.childId,
+                      childName: currentChildName,
                     ),
                     const SizedBox(height: 10),
-
-                    // 3. ТЕЛЕМЕТРИЯ
-                    ChildTelemetryCard(
-                      batteryLevel: batteryLevel,
-                      isCharging: isCharging,
-                      speedKmh: speedValueKmh,
+                    ChildLocationFolderCard(
+                      childId: widget.childId,
+                      childName: currentChildName,
+                      childAvatarBase64: childAvatarHash,
+                      lat: lat,
+                      lng: lng,
                       accuracyMeters: accuracy,
+                      speedKmh: speedValueKmh,
+                      formattedTimestamp: _formatTimestamp(timestamp),
+                      geofences: geofencesList,
                     ),
                     const SizedBox(height: 10),
-
-                    // 4. ЭКРАННОЕ ВРЕМЯ СЕГОДНЯ
                     ChildScreenTimeCard(
                       childName: currentChildName,
                       childData: childData,
@@ -647,8 +613,6 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                           _openAppsScreen(currentChildName),
                     ),
                     const SizedBox(height: 10),
-
-                    // 5. КОМПАНЬОН РЕБЁНКА (ЗВЁЗДЫ ↔ ИСКРЫ)
                     ParentCompanionCard(
                       companion: companion,
                       childGender: childGender,
@@ -664,8 +628,6 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-
-                    // 6. ЦЕЛИ И ЗАДАНИЯ
                     ChildGoalCard(
                       goalTitle: goalTitle,
                       goalStatus: goalStatus,

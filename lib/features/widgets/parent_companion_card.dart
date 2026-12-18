@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/models/child_companion.dart';
+import 'folder_card_shell.dart';
 
 class ParentCompanionCard extends StatelessWidget {
   final ChildCompanion? companion;
@@ -10,6 +11,10 @@ class ParentCompanionCard extends StatelessWidget {
   final int pendingExchangeCount;
   final int sparksPerStar;
   final VoidCallback onTap;
+  final bool initiallyExpanded;
+  final bool initiallyLocked;
+  final ValueChanged<bool>? onLockChanged;
+  final GlobalKey<FolderCardShellState>? shellKey;
 
   const ParentCompanionCard({
     super.key,
@@ -19,7 +24,17 @@ class ParentCompanionCard extends StatelessWidget {
     this.pendingExchangeCount = 0,
     this.sparksPerStar = 2,
     required this.onTap,
+    this.initiallyExpanded = false,
+    this.initiallyLocked = false,
+    this.onLockChanged,
+    this.shellKey,
   });
+
+  static const double _cutoutRadius = 24.0;
+  static const Color _buttonSurface = Color(0xFFF9FAFB);
+  static const Color _buttonBorder = Color(0xFFE5E7EB);
+  static const Color _folderDivider = Color(0xFFE8CE96);
+  static const Color _textPrimary = Color(0xFF1F2937);
 
   static String resolveGenderPrefix(String? gender) {
     final normalized = (gender ?? '').trim().toLowerCase();
@@ -97,7 +112,7 @@ class ParentCompanionCard extends StatelessWidget {
         errorBuilder: (_, _, _) => Text(
           _zodiacGlyph(sign),
           style: TextStyle(
-            fontSize: 30,
+            fontSize: 32,
             height: 1.0,
             color: accent,
           ),
@@ -106,256 +121,244 @@ class ParentCompanionCard extends StatelessWidget {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    const cardSurface = Color(0xD9181C24);
-    const borderColor = Color(0x33FFFFFF);
+  Widget _buildHeader(ChildCompanion? item) {
+    final title = item == null
+        ? 'Компаньон ещё не создан'
+        : '${item.stage.title} ${item.name}';
 
-    final item = companion;
-    if (item == null) {
-      return Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: cardSurface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: borderColor),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
+      child: SizedBox(
+        width: double.infinity,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 36),
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: AppTheme.fontFamily,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: _textPrimary,
+                ),
+              ),
             ),
-            child: Row(
-              children: [
-                Container(
-                  width: 46,
-                  height: 46,
+            if (pendingExchangeCount > 0)
+              Positioned(
+                right: 0,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
+                    color: const Color(0xFFF59E0B),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(
-                    Icons.auto_awesome_rounded,
-                    color: Colors.amberAccent,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Компаньон ещё не создан',
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontFamily,
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Звёзды: $currentStars ★ • Курс: 1 ★ = $sparksPerStar% Искр',
-                        style: const TextStyle(
-                          fontFamily: AppTheme.fontFamily,
-                          fontSize: 12,
-                          color: Colors.white70,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    '$pendingExchangeCount',
+                    style: const TextStyle(
+                      fontFamily: AppTheme.fontFamily,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: Colors.white70,
-                ),
-              ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBody(ChildCompanion? item) {
+    if (item == null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+        child: Row(
+          children: [
+            Container(
+              width: 72,
+              height: 82,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.7),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: _folderDivider),
+              ),
+              child: const Icon(
+                Icons.auto_awesome_rounded,
+                size: 34,
+                color: Color(0xFFD97706),
+              ),
             ),
-          ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                'Раскройте лист ниже, чтобы создать компаньона и открыть обменник.',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontFamily,
+                  fontSize: 13,
+                  color: Color(0xFF475569),
+                ),
+              ),
+            ),
+          ],
         ),
       );
     }
 
     final accent = _elementAccent(item.element);
 
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: cardSurface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: pendingExchangeCount > 0
-                  ? Colors.amberAccent.withValues(alpha: 0.7)
-                  : accent.withValues(alpha: 0.45),
-              width: 1.3,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 78,
+            height: 98,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: accent.withValues(alpha: 0.45),
+              ),
+            ),
+            alignment: Alignment.center,
+            child: _buildSprite(item.zodiacSign, accent),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Стихия: ${item.element.title} • ${item.mood.label}'
+                  '${item.streakDays > 0 ? ' • ${item.streakDays} дн.' : ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: AppTheme.fontFamily,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF475569),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _CompanionMetricBar(
+                  label: 'Уровень ${item.level}',
+                  value: _levelBarValue(item),
+                  color: accent,
+                ),
+                const SizedBox(height: 8),
+                _CompanionMetricBar(
+                  label: 'Опыт ${item.xp} / ${item.xpForNextLevel}',
+                  value: item.levelProgress,
+                  color: accent.withValues(alpha: 0.85),
+                ),
+              ],
             ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 68,
-                    height: 76,
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: accent.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: _buildSprite(item.zodiacSign, accent),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${item.stage.title} ${item.name}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: AppTheme.fontFamily,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                            if (pendingExchangeCount > 0)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.amberAccent,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  'Запросов: $pendingExchangeCount',
-                                  style: const TextStyle(
-                                    fontFamily: AppTheme.fontFamily,
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.black87,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Стихия: ${item.element.title} • ${item.mood.label}'
-                          '${item.streakDays > 0 ? ' • ${item.streakDays} дн.' : ''}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: AppTheme.fontFamily,
-                            fontSize: 11.5,
-                            color: Colors.white70,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          children: [
-                            _CurrencyPill(
-                              label: 'Звёзды: $currentStars ★',
-                              color: Colors.amberAccent,
-                            ),
-                            _CurrencyPill(
-                              label: 'Курс: 1 ★ = $sparksPerStar% Искр',
-                              color: accent,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _ParentMetricBar(
-                label: 'Уровень ${item.level}',
-                value: _levelBarValue(item),
-                color: accent,
-              ),
-              const SizedBox(height: 8),
-              _ParentMetricBar(
-                label: 'Опыт ${item.xp} / ${item.xpForNextLevel}',
-                value: item.levelProgress,
-                color: accent.withValues(alpha: 0.85),
-              ),
-              const SizedBox(height: 8),
-              _ParentMetricBar(
-                label: 'Искры ${item.energy}%',
-                value: item.energyProgress,
-                color: item.isSleeping
-                    ? Colors.white54
-                    : const Color(0xFF43B581),
-              ),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }
-}
 
-class _CurrencyPill extends StatelessWidget {
-  final String label;
-  final Color color;
+  Widget _buildFooter(ChildCompanion? item) {
+    final accent =
+        item == null ? const Color(0xFFD97706) : _elementAccent(item.element);
+    final sparksValue = item == null ? '—' : '${item.energy}';
 
-  const _CurrencyPill({
-    required this.label,
-    required this.color,
-  });
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: _CompanionTelemetryItem(
+              icon: Icons.star_rounded,
+              color: const Color(0xFFD97706),
+              text: '$currentStars',
+            ),
+          ),
+          const SizedBox(width: _cutoutRadius * 2 + 16),
+          Expanded(
+            child: _CompanionTelemetryItem(
+              icon: Icons.auto_awesome_rounded,
+              color: accent,
+              text: sparksValue,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNav(ChildCompanion? item) {
+    final actionLabel =
+        item == null ? 'Создать компаньона' : 'Обменник компаньона';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        OutlinedButton.icon(
+          onPressed: onTap,
+          icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+          label: Text(actionLabel),
+          style: OutlinedButton.styleFrom(
+            backgroundColor: _buttonSurface,
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            side: const BorderSide(color: _buttonBorder, width: 1.2),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            foregroundColor: _textPrimary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Курс обмена: 1 ★ = $sparksPerStar искр',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontFamily: AppTheme.fontFamily,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF64748B),
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontFamily: AppTheme.fontFamily,
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: color,
-        ),
-      ),
+    final item = companion;
+    return FolderCardShell(
+      key: shellKey,
+      initiallyExpanded: initiallyExpanded,
+      initiallyLocked: initiallyLocked,
+      onLockChanged: onLockChanged,
+      cutoutRadius: _cutoutRadius,
+      header: _buildHeader(item),
+      body: _buildBody(item),
+      footer: _buildFooter(item),
+      nav: _buildNav(item),
     );
   }
 }
 
-class _ParentMetricBar extends StatelessWidget {
+class _CompanionMetricBar extends StatelessWidget {
   final String label;
   final double value;
   final Color color;
 
-  const _ParentMetricBar({
+  const _CompanionMetricBar({
     required this.label,
     required this.value,
     required this.color,
@@ -369,11 +372,13 @@ class _ParentMetricBar extends StatelessWidget {
       children: [
         Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(
             fontFamily: AppTheme.fontFamily,
-            fontSize: 11.5,
+            fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: Colors.white,
+            color: Color(0xFF1F2937),
           ),
         ),
         const SizedBox(height: 3),
@@ -382,8 +387,45 @@ class _ParentMetricBar extends StatelessWidget {
           child: LinearProgressIndicator(
             value: value.clamp(0.0, 1.0),
             minHeight: 7,
-            backgroundColor: Colors.white.withValues(alpha: 0.14),
+            backgroundColor: const Color(0xFFE8CE96).withValues(alpha: 0.45),
             valueColor: AlwaysStoppedAnimation<Color>(color),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CompanionTelemetryItem extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String text;
+
+  const _CompanionTelemetryItem({
+    required this.icon,
+    required this.color,
+    required this.text,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(icon, size: 17, color: color),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontFamily: AppTheme.fontFamily,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF1F2937),
+            ),
           ),
         ),
       ],

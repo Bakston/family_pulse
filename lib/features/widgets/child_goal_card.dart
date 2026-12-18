@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'folder_card_shell.dart';
+
 class ChildGoalCard extends StatelessWidget {
   final String goalTitle;
   final String goalStatus; // 'none', 'pending', 'active', 'review', 'completed', 'rejected'
@@ -15,6 +17,11 @@ class ChildGoalCard extends StatelessWidget {
   final VoidCallback onOpenTasksPressed;
   final VoidCallback onOpenHistoryPressed;
 
+  final bool initiallyExpanded;
+  final bool initiallyLocked;
+  final ValueChanged<bool>? onLockChanged;
+  final GlobalKey<FolderCardShellState>? shellKey;
+
   const ChildGoalCard({
     super.key,
     required this.goalTitle,
@@ -29,7 +36,16 @@ class ChildGoalCard extends StatelessWidget {
     required this.onFinishGoalEarly,
     required this.onOpenTasksPressed,
     required this.onOpenHistoryPressed,
+    this.initiallyExpanded = false,
+    this.initiallyLocked = false,
+    this.onLockChanged,
+    this.shellKey,
   });
+
+  static const double _cutoutRadius = 24.0;
+  static const Color _textPrimary = Color(0xFF1F2937);
+  static const Color _buttonSurface = Color(0xFFF9FAFB);
+  static const Color _buttonBorder = Color(0xFFE5E7EB);
 
   @override
   Widget build(BuildContext context) {
@@ -43,105 +59,96 @@ class ChildGoalCard extends StatelessWidget {
         ? (currentPoints / targetPoints).clamp(0.0, 1.0)
         : 0.0;
 
-    return Card(
-      elevation: 4,
-      color: Colors.white.withValues(alpha: 0.94),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: Padding(
-        padding: const EdgeInsets.all(14.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ШАПКА КАРТОЧКИ
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.amber.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    Icons.emoji_events_rounded,
-                    color: Colors.amber.shade800,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Text(
-                    'Цели и задания',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
-                    ),
-                  ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.shade50,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    'Баланс: $currentPoints Б',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.blue.shade800,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+    return FolderCardShell(
+      key: shellKey,
+      initiallyExpanded: initiallyExpanded,
+      initiallyLocked: initiallyLocked,
+      onLockChanged: onLockChanged,
+      cutoutRadius: _cutoutRadius,
+      navTopPadding: 10.0,
+      navBottomPadding: 6.0,
+      handleHeight: 34.0,
+      header: _buildHeader(),
+      body: _buildBody(effectiveStatus, progress),
+      footer: _buildFooter(),
+      nav: _buildNav(effectiveStatus),
+    );
+  }
 
-            const SizedBox(height: 12),
-
-            // БЛОК ТЕКУЩЕЙ ЦЕЛИ ПО СТАТУСАМ
-            if (effectiveStatus == 'pending' && goalTitle.isNotEmpty)
-              _buildPendingState()
-            else if (effectiveStatus == 'review' && goalTitle.isNotEmpty)
-              _buildCompletedReviewState(progress)
-            else if (effectiveStatus == 'active' && goalTitle.isNotEmpty)
-              _buildActiveState(progress)
-            else
-              _buildEmptyState(),
-
-            const SizedBox(height: 12),
-
-            // НИЖНЕЕ МЕНЮ (КАК В КАРТОЧКЕ ГЕОЛОКАЦИИ)
-            Row(
-              children: [
-                Expanded(
-                  child: _GoalBottomChip(
-                    icon: Icons.assignment_turned_in_rounded,
-                    label: 'Задания ($activeTasksCount)',
-                    badgeCount: pendingActionsCount,
-                    color: Colors.blue.shade700,
-                    onTap: onOpenTasksPressed,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _GoalBottomChip(
-                    icon: Icons.history_rounded,
-                    label: 'История заданий',
-                    color: Colors.indigo.shade700,
-                    onTap: onOpenHistoryPressed,
-                  ),
-                ),
-              ],
-            ),
-          ],
+  Widget _buildHeader() {
+    return const Padding(
+      padding: EdgeInsets.fromLTRB(18, 14, 18, 8),
+      child: Text(
+        'Цели и задания',
+        textAlign: TextAlign.center,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: _textPrimary,
         ),
       ),
     );
   }
 
-  /// Статус 1: Подтвердить (предложено ребёнком)
-  Widget _buildPendingState() {
+  Widget _buildBody(String effectiveStatus, double progress) {
+    Widget content;
+    if (effectiveStatus == 'pending' && goalTitle.isNotEmpty) {
+      content = _buildPendingProgress();
+    } else if (effectiveStatus == 'review' && goalTitle.isNotEmpty) {
+      content = _buildReviewProgress(progress);
+    } else if (effectiveStatus == 'active' && goalTitle.isNotEmpty) {
+      content = _buildActiveProgress(progress);
+    } else {
+      content = _buildEmptyProgress();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: content,
+    );
+  }
+
+  Widget _buildFooter() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+      child: Row(
+        children: [
+          const Expanded(child: SizedBox.shrink()),
+          const SizedBox(width: _cutoutRadius * 2 + 16),
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.star_rounded,
+                  size: 17,
+                  color: Color(0xFFD97706),
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    '$currentPoints',
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF1F2937),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPendingProgress() {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -173,67 +180,20 @@ class ChildGoalCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             '$goalTitle — $targetPoints Б',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
               color: Colors.black87,
             ),
           ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: onEditGoal,
-                  child: const Text('Изменить', style: TextStyle(fontSize: 12)),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: onApproveGoal,
-                  child: const Text('Принять', style: TextStyle(fontSize: 12)),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.redAccent,
-                    side: const BorderSide(color: Colors.redAccent),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: onRejectGoal,
-                  child:
-                      const Text('Отклонить', style: TextStyle(fontSize: 12)),
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );
   }
 
-  /// Статус 2: Выполняется (прогресс + Изменить / Закончить / Отклонить)
-  Widget _buildActiveState(double progress) {
+  Widget _buildActiveProgress(double progress) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -268,6 +228,8 @@ class ChildGoalCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             goalTitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
@@ -284,62 +246,12 @@ class ChildGoalCard extends StatelessWidget {
               valueColor: AlwaysStoppedAnimation<Color>(Colors.blue.shade700),
             ),
           ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: onEditGoal,
-                  child: const Text('Изменить', style: TextStyle(fontSize: 12)),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: onFinishGoalEarly,
-                  child:
-                      const Text('Закончить', style: TextStyle(fontSize: 12)),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.redAccent,
-                    side: const BorderSide(color: Colors.redAccent),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: onRejectGoal,
-                  child:
-                      const Text('Отклонить', style: TextStyle(fontSize: 12)),
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );
   }
 
-  /// Статус 3: Выполнено (Изменить / Подтвердить / Отклонить)
-  Widget _buildCompletedReviewState(double progress) {
+  Widget _buildReviewProgress(double progress) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -384,6 +296,8 @@ class ChildGoalCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             goalTitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
@@ -400,83 +314,191 @@ class ChildGoalCard extends StatelessWidget {
               valueColor: AlwaysStoppedAnimation<Color>(Colors.green.shade600),
             ),
           ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: onEditGoal,
-                  child: const Text('Изменить', style: TextStyle(fontSize: 12)),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green.shade700,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: onFinishGoalEarly,
-                  child:
-                      const Text('Подтвердить', style: TextStyle(fontSize: 12)),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.redAccent,
-                    side: const BorderSide(color: Colors.redAccent),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: onRejectGoal,
-                  child:
-                      const Text('Отклонить', style: TextStyle(fontSize: 12)),
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     );
   }
 
-  /// Когда активной цели пока нет
-  Widget _buildEmptyState() {
+  Widget _buildEmptyProgress() {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.grey.shade100,
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Row(
-        children: [
-          const Expanded(
-            child: Text(
-              'Активной цели нет. Ребёнок может предложить цель, или вы можете задать её сами.',
-              style: TextStyle(fontSize: 13, color: Colors.black54),
-            ),
-          ),
-          const SizedBox(width: 8),
-          TextButton(
-            onPressed: onEditGoal,
-            child: const Text('Задать'),
-          ),
-        ],
+      child: const Text(
+        'Активной цели нет. Ребёнок может предложить цель, или вы можете задать её в меню ниже.',
+        style: TextStyle(fontSize: 13, color: Colors.black54),
       ),
+    );
+  }
+
+  Widget _buildNav(String effectiveStatus) {
+    final List<Widget> goalActions = [];
+
+    if (effectiveStatus == 'pending' && goalTitle.isNotEmpty) {
+      goalActions.add(
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                style: _secondaryButtonStyle(),
+                onPressed: onEditGoal,
+                child: const Text('Изменить', style: TextStyle(fontSize: 12)),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: ElevatedButton(
+                style: _primaryButtonStyle(Colors.green),
+                onPressed: onApproveGoal,
+                child: const Text('Принять', style: TextStyle(fontSize: 12)),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: OutlinedButton(
+                style: _dangerButtonStyle(),
+                onPressed: onRejectGoal,
+                child: const Text('Отклонить', style: TextStyle(fontSize: 12)),
+              ),
+            ),
+          ],
+        ),
+      );
+    } else if (effectiveStatus == 'active' && goalTitle.isNotEmpty) {
+      goalActions.add(
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                style: _secondaryButtonStyle(),
+                onPressed: onEditGoal,
+                child: const Text('Изменить', style: TextStyle(fontSize: 12)),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: ElevatedButton(
+                style: _primaryButtonStyle(Colors.green),
+                onPressed: onFinishGoalEarly,
+                child: const Text('Закончить', style: TextStyle(fontSize: 12)),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: OutlinedButton(
+                style: _dangerButtonStyle(),
+                onPressed: onRejectGoal,
+                child: const Text('Отклонить', style: TextStyle(fontSize: 12)),
+              ),
+            ),
+          ],
+        ),
+      );
+    } else if (effectiveStatus == 'review' && goalTitle.isNotEmpty) {
+      goalActions.add(
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                style: _secondaryButtonStyle(),
+                onPressed: onEditGoal,
+                child: const Text('Изменить', style: TextStyle(fontSize: 12)),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: ElevatedButton(
+                style: _primaryButtonStyle(Colors.green.shade700),
+                onPressed: onFinishGoalEarly,
+                child:
+                    const Text('Подтвердить', style: TextStyle(fontSize: 12)),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: OutlinedButton(
+                style: _dangerButtonStyle(),
+                onPressed: onRejectGoal,
+                child: const Text('Отклонить', style: TextStyle(fontSize: 12)),
+              ),
+            ),
+          ],
+        ),
+      );
+    } else {
+      goalActions.add(
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            style: _secondaryButtonStyle(),
+            onPressed: onEditGoal,
+            icon: const Icon(Icons.flag_rounded, size: 18),
+            label: const Text('Задать цель'),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ...goalActions,
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _GoalBottomChip(
+                icon: Icons.assignment_turned_in_rounded,
+                label: 'Задания ($activeTasksCount)',
+                badgeCount: pendingActionsCount,
+                color: Colors.blue.shade700,
+                onTap: onOpenTasksPressed,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _GoalBottomChip(
+                icon: Icons.history_rounded,
+                label: 'История заданий',
+                color: Colors.indigo.shade700,
+                onTap: onOpenHistoryPressed,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  ButtonStyle _secondaryButtonStyle() {
+    return OutlinedButton.styleFrom(
+      backgroundColor: _buttonSurface,
+      foregroundColor: _textPrimary,
+      side: const BorderSide(color: _buttonBorder, width: 1.2),
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    );
+  }
+
+  ButtonStyle _primaryButtonStyle(Color color) {
+    return ElevatedButton.styleFrom(
+      backgroundColor: color,
+      foregroundColor: Colors.white,
+      elevation: 0,
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    );
+  }
+
+  ButtonStyle _dangerButtonStyle() {
+    return OutlinedButton.styleFrom(
+      backgroundColor: _buttonSurface,
+      foregroundColor: Colors.redAccent,
+      side: const BorderSide(color: Colors.redAccent, width: 1.2),
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     );
   }
 }

@@ -1,8 +1,8 @@
-import 'dart:convert';
-import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
+
 import '../../core/app_theme.dart';
 import '../../core/services/github_update_service.dart';
+import 'user_avatar_widget.dart';
 
 class LauncherTopWidget extends StatelessWidget {
   final String childName;
@@ -53,6 +53,14 @@ class LauncherTopWidget extends StatelessWidget {
     final pointsAccent = isDark
         ? const Color(0xFFFFCA42)
         : const Color(0xFFB46900);
+
+    final isGirl = childGender == 'girl';
+    final avatarBorderColor = isGirl
+        ? const Color(0xFFFF2A85).withValues(alpha: 0.65)
+        : const Color(0xFF3B82F6).withValues(alpha: 0.72);
+    final avatarFallbackBg = isGirl
+        ? const Color(0xFFFF4D94)
+        : const Color(0xFF2563EB);
 
     final tasksBadge = newTasksCount > 0 ? newTasksCount : activeTasksCount;
     final tasksSubtitle = newTasksCount > 0
@@ -107,11 +115,23 @@ class LauncherTopWidget extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              _ChildAvatarTile(
-                childName: childName,
-                childGender: childGender,
-                avatarSource: childAvatarUrl,
-                onLongPress: onAvatarLongPress,
+              Tooltip(
+                message: 'Удерживайте для входа родителя',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onLongPress: onAvatarLongPress,
+                  child: UserAvatarWidget(
+                    avatarBase64: childAvatarUrl,
+                    radius: 22,
+                    fallbackIcon: Icons.child_care_rounded,
+                    fallbackBackgroundColor: avatarFallbackBg,
+                    fallbackIconColor: Colors.white,
+                    borderWidth: 2.5,
+                    borderColor: avatarBorderColor,
+                    showShadow: false,
+                    updateNotifier: GithubUpdateService.activityNotifier,
+                  ),
+                ),
               ),
             ],
           ),
@@ -167,209 +187,6 @@ class LauncherTopWidget extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ChildAvatarTile extends StatelessWidget {
-  final String childName;
-  final String childGender;
-  final String? avatarSource;
-  final VoidCallback onLongPress;
-
-  const _ChildAvatarTile({
-    required this.childName,
-    required this.childGender,
-    required this.avatarSource,
-    required this.onLongPress,
-  });
-
-  Uint8List? _tryDecodeBase64(String raw) {
-    if (raw.isEmpty) return null;
-    if (raw.startsWith('http://') || raw.startsWith('https://')) {
-      return null;
-    }
-    try {
-      final clean = raw.contains(',') ? raw.split(',').last.trim() : raw.trim();
-      if (clean.length < 32) return null;
-      return base64Decode(clean);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final trimmedName = childName.trim();
-    final initial = trimmedName.isNotEmpty
-        ? trimmedName.characters.first.toUpperCase()
-        : 'Р';
-    final isGirl = childGender == 'girl';
-    final gradientColors = isGirl
-        ? const [Color(0xFFFF4D94), Color(0xFFB83280)]
-        : const [Color(0xFF2563EB), Color(0xFF00B4D8)];
-    final idleRingColor = isGirl
-        ? const Color(0xFFFF2A85).withValues(alpha: 0.55)
-        : const Color(0xFF3B82F6).withValues(alpha: 0.65);
-
-    final rawSource = (avatarSource ?? '').trim();
-    final isHttpUrl =
-        rawSource.startsWith('http://') || rawSource.startsWith('https://');
-    final Uint8List? memoryBytes =
-        isHttpUrl ? null : _tryDecodeBase64(rawSource);
-
-    Widget baseAvatarContent;
-    if (memoryBytes != null) {
-      baseAvatarContent = Image.memory(
-        memoryBytes,
-        fit: BoxFit.cover,
-        gaplessPlayback: true,
-        errorBuilder: (_, _, _) => _buildFallback(
-          initial: initial,
-          gradientColors: gradientColors,
-        ),
-      );
-    } else if (isHttpUrl) {
-      baseAvatarContent = Image.network(
-        rawSource,
-        fit: BoxFit.cover,
-        gaplessPlayback: true,
-        errorBuilder: (_, _, _) => _buildFallback(
-          initial: initial,
-          gradientColors: gradientColors,
-        ),
-      );
-    } else {
-      baseAvatarContent = _buildFallback(
-        initial: initial,
-        gradientColors: gradientColors,
-      );
-    }
-
-    const double outerSize = 52;
-    const double innerSize = 44;
-
-    return Tooltip(
-      message: 'Удерживайте для входа родителя',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onLongPress: onLongPress,
-        child: ValueListenableBuilder<UpdateActivityState>(
-          valueListenable: GithubUpdateService.activityNotifier,
-          builder: (context, activity, _) {
-            final isDownloading =
-                activity.stage == UpdateActivityStage.downloading;
-            final isInstalling =
-                activity.stage == UpdateActivityStage.installing;
-            final isActive = isDownloading || isInstalling;
-
-            final ringColor = switch (activity.stage) {
-              UpdateActivityStage.idle => idleRingColor,
-              UpdateActivityStage.downloading => const Color(0xFF3B82F6),
-              UpdateActivityStage.installing => const Color(0xFF16A34A),
-            };
-
-            final trackColor = isActive
-                ? ringColor.withValues(alpha: 0.20)
-                : Colors.transparent;
-
-            final double? progressValue = switch (activity.stage) {
-              UpdateActivityStage.idle => 1.0,
-              UpdateActivityStage.downloading => activity.progress,
-              UpdateActivityStage.installing => null,
-            };
-
-            Widget centerContent;
-            if (isDownloading) {
-              centerContent = Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.download_rounded,
-                  color: Colors.white,
-                  size: 22,
-                ),
-              );
-            } else if (isInstalling) {
-              centerContent = Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF16A34A), Color(0xFF15803D)],
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.install_mobile_rounded,
-                  color: Colors.white,
-                  size: 22,
-                ),
-              );
-            } else {
-              centerContent = baseAvatarContent;
-            }
-
-            return SizedBox(
-              width: outerSize,
-              height: outerSize,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  SizedBox(
-                    width: outerSize,
-                    height: outerSize,
-                    child: CircularProgressIndicator(
-                      value: progressValue,
-                      strokeWidth: isActive ? 3.2 : 2.2,
-                      color: ringColor,
-                      backgroundColor: trackColor,
-                    ),
-                  ),
-                  ClipOval(
-                    child: SizedBox(
-                      width: innerSize,
-                      height: innerSize,
-                      child: centerContent,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFallback({
-    required String initial,
-    required List<Color> gradientColors,
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: gradientColors,
-        ),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        initial,
-        style: const TextStyle(
-          fontFamily: AppTheme.fontFamily,
-          fontSize: 19,
-          fontWeight: FontWeight.w700,
-          color: Colors.white,
-        ),
       ),
     );
   }
