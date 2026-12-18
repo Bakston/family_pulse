@@ -2,7 +2,7 @@ name: family_pulse
 description: "Мобильное приложение FamilyPulse для защиты и связи членов семьи."
 publish_to: 'none'
 
-version: 1.0.91+92
+version: 1.0.92+93
 
 environment:
   sdk: ^3.13.3
