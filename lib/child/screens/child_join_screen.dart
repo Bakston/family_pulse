@@ -4,9 +4,6 @@ import 'child_qr_scanner_screen.dart';
 
 import '../../core/app_theme.dart';
 
-const Color childGlassPanel = Color(0x33FFFFFF);
-const Color childTextPrimary = Colors.white;
-
 class ChildJoinScreen extends StatelessWidget {
   const ChildJoinScreen({super.key});
 
@@ -61,102 +58,106 @@ class ChildJoinScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: Image.asset(
-            AppTheme.parentBackgroundAsset,
-            fit: BoxFit.cover,
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final colorScheme = theme.colorScheme;
+    final textPrimary = colorScheme.onSurface;
+    final textSecondary =
+        isDark ? AppTheme.darkTextSecondary : AppTheme.parentTextSecondary;
+    final borderColor =
+        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
+    final badgeFill = isDark
+        ? AppTheme.darkSurfaceElevated
+        : colorScheme.primary.withValues(alpha: 0.10);
+
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppBar(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        iconTheme: IconThemeData(color: textPrimary),
+        title: Text(
+          'Вход для ребёнка',
+          style: TextStyle(
+            fontFamily: AppTheme.fontFamily,
+            color: textPrimary,
+            fontWeight: FontWeight.w700,
           ),
         ),
-        Positioned.fill(
-          child: Container(
-            color: Colors.black.withValues(alpha: 0.45),
-          ),
-        ),
-        Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            iconTheme: const IconThemeData(color: Colors.white),
-            title: const Text(
-              'Вход для ребёнка',
-              style: TextStyle(
-                color: childTextPrimary,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24.0, 24.0, 24.0, 36.0),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24.0, 24.0, 24.0, 36.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 16),
+              Column(
                 children: [
-                  const SizedBox(height: 16),
-                  Column(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(24),
-                        decoration: BoxDecoration(
-                          color: childGlassPanel,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.3),
-                            width: 1.5,
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.qr_code_scanner,
-                          size: 76,
-                          color: childTextPrimary,
-                        ),
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: badgeFill,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: borderColor,
+                        width: 1.5,
                       ),
-                      const SizedBox(height: 24),
-                      const Text(
-                        'Отсканируйте QR-код с телефона родителя, чтобы привязать устройство',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w500,
-                          color: childTextPrimary,
-                          height: 1.4,
-                        ),
-                      ),
-                    ],
+                    ),
+                    child: Icon(
+                      Icons.qr_code_scanner_rounded,
+                      size: 76,
+                      color: colorScheme.primary,
+                    ),
                   ),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(60),
-                      backgroundColor:
-                          Colors.blue.shade700.withValues(alpha: 0.85),
-                      foregroundColor: childTextPrimary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(30),
-                        side: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.4),
-                          width: 1.5,
-                        ),
-                      ),
+                  const SizedBox(height: 24),
+                  Text(
+                    'Отсканируйте QR-код с телефона родителя, чтобы привязать устройство',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontFamily,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w500,
+                      color: textPrimary,
+                      height: 1.4,
                     ),
-                    icon: const Icon(Icons.camera_alt, size: 26),
-                    label: const Text(
-                      'СКАНИРОВАТЬ QR-КОД',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Подойдёт временный код из профиля родителя в FamilyPulse',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontFamily,
+                      fontSize: 13.5,
+                      color: textSecondary,
                     ),
-                    onPressed: () => _handleScanButtonTap(context),
                   ),
                 ],
               ),
-            ),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(56),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: AppTheme.pillRadius,
+                  ),
+                ),
+                icon: const Icon(Icons.camera_alt_rounded, size: 22),
+                label: const Text(
+                  'СКАНИРОВАТЬ QR-КОД',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+                onPressed: () => _handleScanButtonTap(context),
+              ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }

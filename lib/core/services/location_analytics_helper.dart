@@ -1,6 +1,6 @@
 import 'package:latlong2/latlong.dart';
 
-import 'analytics_models.dart';
+import '../models/analytics_models.dart';
 
 class AnalyticsGeofenceZone {
   final String id;

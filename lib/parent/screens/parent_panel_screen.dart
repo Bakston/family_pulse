@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +20,7 @@ import '../../features/widgets/family_members_card.dart';
 import '../../features/widgets/family_protection_card.dart';
 import '../../features/widgets/parent_info_sheets.dart';
 import '../../features/widgets/privacy_consent_sheet.dart';
+import '../../features/widgets/user_avatar_widget.dart';
 import 'add_child_screen.dart';
 import 'child_detail_screen.dart';
 import 'child_qr_display_screen.dart';
@@ -27,7 +29,12 @@ import 'parent_profile_screen.dart';
 import 'scan_second_parent_screen.dart';
 
 class ParentPanelScreen extends StatefulWidget {
-  const ParentPanelScreen({super.key});
+  final int? maxChildrenOverride;
+
+  const ParentPanelScreen({
+    super.key,
+    this.maxChildrenOverride,
+  });
 
   @override
   State<ParentPanelScreen> createState() => _ParentPanelScreenState();
@@ -40,6 +47,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
   String _localRole = 'Родитель';
   String _localBirthDate = '';
   String _localAvatarHash = '';
+  String _activeChatListenerKey = '';
   bool _notificationsDisabledWarning = false;
   bool _didRunSilentUpdateCheck = false;
   bool _didRunPrivacyConsentCheck = false;
@@ -50,7 +58,6 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _hideBottomNavigationBar();
     _loadLocalProfile();
     _presenceTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       _updateMyPresence(isOnline: true);
@@ -67,7 +74,6 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _hideBottomNavigationBar();
       _updateMyPresence(isOnline: true);
       _refreshNotificationPermissionState(requestIfNeeded: false);
     } else if (state == AppLifecycleState.paused ||
@@ -76,30 +82,50 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
     }
   }
 
+  void _syncSystemUi(bool isDark) {
+    SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.manual,
+      overlays: [SystemUiOverlay.top],
+    );
+    SystemChrome.setSystemUIOverlayStyle(
+      SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      ),
+    );
+  }
+
+  void _ensureChatNotificationsStarted({
+    required String chatId,
+    required String uid,
+  }) {
+    if (chatId.isEmpty || uid.isEmpty) return;
+    final key = '$uid::$chatId';
+    if (_activeChatListenerKey == key) return;
+    _activeChatListenerKey = key;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        ChatNotificationService.startListening(
+          chatId: chatId,
+          currentMemberId: uid,
+        ),
+      );
+    });
+  }
+
   Future<void> _refreshNotificationPermissionState({
     bool requestIfNeeded = false,
   }) async {
     final bool granted = requestIfNeeded
         ? await ChatNotificationService.requestPermission()
         : await ChatNotificationService.isPermissionGranted();
-    if (mounted && _notificationsDisabledWarning == granted) {
+    if (mounted && _notificationsDisabledWarning != !granted) {
       setState(() {
         _notificationsDisabledWarning = !granted;
       });
     }
-  }
-
-  void _hideBottomNavigationBar() {
-    SystemChrome.setEnabledSystemUIMode(
-      SystemUiMode.manual,
-      overlays: [SystemUiOverlay.top],
-    );
-    SystemChrome.setSystemUIOverlayStyle(
-      const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-      ),
-    );
   }
 
   Future<void> _updateMyPresence({required bool isOnline}) async {
@@ -131,7 +157,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
 
   Future<void> _loadLocalProfile() async {
     final prefs = await SharedPreferences.getInstance();
-    final uid = prefs.getString('user_uid') ?? '';
+    final uid = (prefs.getString('user_uid') ?? '').trim();
     final name = prefs.getString('user_name') ?? 'Вы';
     final role = prefs.getString('user_role') ?? 'Родитель';
     final birthDate = prefs.getString('user_birth_date') ?? '';
@@ -168,11 +194,42 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
   Future<void> _openMyProfile() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => const ParentProfileScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => const ParentProfileScreen()),
     );
     _loadLocalProfile();
+  }
+
+  int? _resolveMaxChildrenByTariff(Map<dynamic, dynamic> myData) {
+    if (widget.maxChildrenOverride != null) {
+      return widget.maxChildrenOverride;
+    }
+    final direct = int.tryParse(myData['tariffMaxChildren']?.toString() ?? '');
+    if (direct != null && direct > 0) return direct;
+
+    if (myData['subscription'] is Map) {
+      final sub = Map<dynamic, dynamic>.from(myData['subscription'] as Map);
+      final subLimit = int.tryParse(sub['maxChildren']?.toString() ?? '');
+      if (subLimit != null && subLimit > 0) return subLimit;
+    }
+
+    final plan = (myData['tariffPlan'] ?? myData['plan'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    switch (plan) {
+      case 'free':
+      case 'basic':
+      case 'start':
+        return 1;
+      case 'family':
+      case 'plus':
+        return 3;
+      case 'pro':
+      case 'unlimited':
+        return null;
+      default:
+        return null;
+    }
   }
 
   bool _isParentOnline(Map<dynamic, dynamic> userData) {
@@ -180,8 +237,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
     final int lastSeen =
         int.tryParse(userData['lastSeen']?.toString() ?? '0') ?? 0;
     if (lastSeen <= 0) return false;
-    final int diffMs = DateTime.now().millisecondsSinceEpoch - lastSeen;
-    return diffMs <= 3 * 60 * 1000;
+    return (DateTime.now().millisecondsSinceEpoch - lastSeen) <= 3 * 60 * 1000;
   }
 
   bool _isChildOnline(Map<dynamic, dynamic> childData) {
@@ -192,9 +248,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
     if (childData['location'] is Map) {
       final loc = Map<dynamic, dynamic>.from(childData['location'] as Map);
       final locTs = int.tryParse(loc['timestamp']?.toString() ?? '0') ?? 0;
-      if (locTs > lastActivity) {
-        lastActivity = locTs;
-      }
+      if (locTs > lastActivity) lastActivity = locTs;
     }
 
     if (lastActivity <= 0) return false;
@@ -237,24 +291,18 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
     }
     final int gpsPoints = hasFreshGps ? 25 : 0;
 
-    bool hasAppControl = false;
-    for (final child in linkedChildren) {
-      if (child['installedApps'] is Map &&
-          (child['installedApps'] as Map).isNotEmpty) {
-        hasAppControl = true;
-        break;
-      }
-    }
+    final bool hasAppControl = linkedChildren.any(
+      (child) =>
+          child['installedApps'] is Map &&
+          (child['installedApps'] as Map).isNotEmpty,
+    );
     final int appPoints = hasAppControl ? 20 : 0;
 
-    bool hasGeofences = false;
-    for (final child in linkedChildren) {
-      if (child['geofences'] is Map &&
-          (child['geofences'] as Map).isNotEmpty) {
-        hasGeofences = true;
-        break;
-      }
-    }
+    final bool hasGeofences = linkedChildren.any(
+      (child) =>
+          child['geofences'] is Map &&
+          (child['geofences'] as Map).isNotEmpty,
+    );
     final int zonePoints = hasGeofences ? 15 : 0;
 
     bool allBatteriesOk = linkedChildren.isNotEmpty;
@@ -356,7 +404,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
         builder: (dialogContext) => AlertDialog(
           title: const Text('Требуется доступ к камере'),
           content: const Text(
-            'Доступ к камере заблокирован в настройках устройства. Пожалуйста, разрешите доступ в настройках приложения для сканирования QR-кода.',
+            'Доступ к камере заблокирован в настройках устройства. Разрешите доступ в настройках приложения для сканирования QR-кода.',
           ),
           actions: [
             TextButton(
@@ -383,6 +431,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
   }
 
   Future<void> _performLogout() async {
+    _activeChatListenerKey = '';
     await ChatNotificationService.stopListening();
     await _updateMyPresence(isOnline: false);
     await ParentSecurityService.clearPin(clearBackup: true);
@@ -411,10 +460,130 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
     );
   }
 
-  Future<void> _showSettingsSheet(BuildContext context) async {
+  String _themeModeLabel(ThemeMode mode) {
+    switch (mode) {
+      case ThemeMode.system:
+        return 'Система';
+      case ThemeMode.light:
+        return 'Светлая';
+      case ThemeMode.dark:
+        return 'Тёмная';
+    }
+  }
+
+  Future<void> _showThemePickerSheet(BuildContext context) async {
+    final theme = Theme.of(context);
+    ThemeMode selectedMode = AppTheme.themeModeNotifier.value;
+
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: theme.colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          Widget buildOption({
+            required ThemeMode mode,
+            required String title,
+            required String subtitle,
+            required IconData icon,
+          }) {
+            final bool isSelected = selectedMode == mode;
+            return ListTile(
+              leading: Icon(
+                icon,
+                color: isSelected
+                    ? theme.colorScheme.primary
+                    : theme.colorScheme.onSurfaceVariant,
+              ),
+              title: Text(
+                title,
+                style: TextStyle(
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+              subtitle: Text(subtitle),
+              trailing: isSelected
+                  ? Icon(
+                      Icons.check_circle_rounded,
+                      color: theme.colorScheme.primary,
+                    )
+                  : null,
+              onTap: () async {
+                setSheetState(() => selectedMode = mode);
+                await AppTheme.setThemeMode(mode);
+                if (sheetContext.mounted) {
+                  Navigator.pop(sheetContext);
+                }
+              },
+            );
+          }
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 14),
+                      decoration: BoxDecoration(
+                        color: theme.dividerColor,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      'Тема оформления',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  buildOption(
+                    mode: ThemeMode.system,
+                    title: 'Система',
+                    subtitle: 'Следовать настройкам устройства',
+                    icon: Icons.brightness_auto_rounded,
+                  ),
+                  buildOption(
+                    mode: ThemeMode.light,
+                    title: 'Светлая',
+                    subtitle: 'Всегда светлый интерфейс',
+                    icon: Icons.light_mode_rounded,
+                  ),
+                  buildOption(
+                    mode: ThemeMode.dark,
+                    title: 'Тёмная',
+                    subtitle: 'Всегда тёмный интерфейс',
+                    icon: Icons.dark_mode_rounded,
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showSettingsSheet(BuildContext context) async {
+    final theme = Theme.of(context);
+    final activeMode = AppTheme.themeModeNotifier.value;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: theme.colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -429,15 +598,25 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                 height: 4,
                 margin: const EdgeInsets.only(bottom: 14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
+                  color: theme.dividerColor,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
               ListTile(
                 leading: const Icon(
-                  Icons.bug_report_rounded,
-                  color: Colors.indigo,
+                  Icons.palette_rounded,
+                  color: Colors.deepPurple,
                 ),
+                title: const Text('Темы'),
+                subtitle: Text(_themeModeLabel(activeMode)),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _showThemePickerSheet(context);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.bug_report_rounded, color: Colors.indigo),
                 title: const Text('Логи'),
                 onTap: () {
                   Navigator.pop(sheetContext);
@@ -445,10 +624,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                 },
               ),
               ListTile(
-                leading: const Icon(
-                  Icons.privacy_tip_rounded,
-                  color: Colors.teal,
-                ),
+                leading: const Icon(Icons.privacy_tip_rounded, color: Colors.teal),
                 title: const Text('Политика конфиденциальности'),
                 onTap: () async {
                   Navigator.pop(sheetContext);
@@ -459,10 +635,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                 },
               ),
               ListTile(
-                leading: const Icon(
-                  Icons.info_outline_rounded,
-                  color: Colors.blueGrey,
-                ),
+                leading: const Icon(Icons.info_outline_rounded, color: Colors.blueGrey),
                 title: const Text('О приложении'),
                 onTap: () async {
                   Navigator.pop(sheetContext);
@@ -476,10 +649,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                 },
               ),
               ListTile(
-                leading: const Icon(
-                  Icons.workspace_premium_rounded,
-                  color: Colors.amber,
-                ),
+                leading: const Icon(Icons.workspace_premium_rounded, color: Colors.amber),
                 title: const Text('Тарифы'),
                 onTap: () {
                   Navigator.pop(sheetContext);
@@ -502,290 +672,663 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
     );
   }
 
+  Widget _buildStreamErrorCard(ThemeData theme, String label, Object? error) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: theme.colorScheme.error.withValues(alpha: 0.5)),
+      ),
+      child: Text(
+        'Ошибка загрузки ($label): ${error ?? 'неизвестно'}',
+        style: TextStyle(color: theme.colorScheme.error, fontSize: 13),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: Image.asset(
-            AppTheme.parentBackgroundAsset,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              debugPrint('ОШИБКА ЗАГРУЗКИ ФОНА: $error');
-              return Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.blueGrey.shade900, Colors.blue.shade900],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        Positioned.fill(
-          child: Container(color: Colors.black.withValues(alpha: 0.4)),
-        ),
-        StreamBuilder<DatabaseEvent>(
-          stream: _currentUid.isEmpty
-              ? const Stream.empty()
-              : FirebaseDatabase.instance.ref('users/$_currentUid').onValue,
-          builder: (context, userSnapshot) {
-            Map<dynamic, dynamic> myData = {};
-            if (userSnapshot.hasData &&
-                userSnapshot.data!.snapshot.value != null) {
-              myData = Map<dynamic, dynamic>.from(
-                userSnapshot.data!.snapshot.value as Map,
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    _syncSystemUi(isDark);
+
+    return StreamBuilder<DatabaseEvent>(
+      stream: _currentUid.isEmpty
+          ? const Stream.empty()
+          : FirebaseDatabase.instance.ref('users/$_currentUid').onValue,
+      builder: (context, userSnapshot) {
+        if (userSnapshot.hasError) {
+          AppLogService.error('PARENT_USERS_STREAM', userSnapshot.error!);
+        }
+
+        Map<dynamic, dynamic> myData = {};
+        final rawUser = userSnapshot.data?.snapshot.value;
+        if (rawUser is Map) {
+          myData = Map<dynamic, dynamic>.from(rawUser);
+        }
+
+        final myName = myData['name']?.toString() ?? _localName;
+        final myRole = myData['familyRole']?.toString() ?? _localRole;
+        final myBirthDate = myData['birthDate']?.toString() ?? _localBirthDate;
+        final myAvatarHash =
+            myData['avatarHash']?.toString() ?? _localAvatarHash;
+        final linkedParentUid = myData['linkedParent']?.toString().trim();
+        final bool hasSecondParent =
+            linkedParentUid != null && linkedParentUid.isNotEmpty;
+        final int? maxChildrenByTariff = _resolveMaxChildrenByTariff(myData);
+
+        return StreamBuilder<DatabaseEvent>(
+          stream: FirebaseDatabase.instance.ref('children').onValue,
+          builder: (context, childrenSnapshot) {
+            if (childrenSnapshot.hasError) {
+              AppLogService.error(
+                'PARENT_CHILDREN_STREAM',
+                childrenSnapshot.error!,
               );
             }
 
-            final myName = myData['name']?.toString() ?? _localName;
-            final myRole = myData['familyRole']?.toString() ?? _localRole;
-            final myBirthDate =
-                myData['birthDate']?.toString() ?? _localBirthDate;
-            final myAvatarHash =
-                myData['avatarHash']?.toString() ?? _localAvatarHash;
-            final linkedParentUid = myData['linkedParent']?.toString();
-            final bool hasSecondParent =
-                linkedParentUid != null && linkedParentUid.isNotEmpty;
+            final List<MapEntry<String, Map<dynamic, dynamic>>> familyChildren =
+                [];
+
+            final rawChildren = childrenSnapshot.data?.snapshot.value;
+            if (rawChildren is Map) {
+              final childrenMap = Map<dynamic, dynamic>.from(rawChildren);
+
+              childrenMap.forEach((key, value) {
+                if (value is! Map) return;
+                final childData = Map<dynamic, dynamic>.from(value);
+                final childParentUid = childData['parentUid']?.toString();
+
+                final bool isFamilyChild = (childParentUid == _currentUid) ||
+                    (hasSecondParent && childParentUid == linkedParentUid);
+
+                if (isFamilyChild) {
+                  familyChildren.add(MapEntry(key.toString(), childData));
+                }
+              });
+            }
+
+            final protectionReport = _evaluateFamilyProtection(
+              familyChildren: familyChildren,
+              hasSecondParent: hasSecondParent,
+            );
+
+            final String familyChatId =
+                FamilyChatService.resolveFamilyChatId(
+              primaryParentUid: _currentUid,
+              linkedParentUid: linkedParentUid,
+            );
+
+            _ensureChatNotificationsStarted(
+              chatId: familyChatId,
+              uid: _currentUid,
+            );
+
+            final List<String> allMemberIds = [
+              _currentUid,
+              if (hasSecondParent) linkedParentUid,
+              ...familyChildren.map((e) => e.key),
+            ];
 
             return StreamBuilder<DatabaseEvent>(
-              stream: FirebaseDatabase.instance.ref('children').onValue,
-              builder: (context, childrenSnapshot) {
-                final List<MapEntry<String, Map<dynamic, dynamic>>>
-                    familyChildren = [];
-
-                if (childrenSnapshot.hasData &&
-                    childrenSnapshot.data!.snapshot.value != null) {
-                  final childrenMap = Map<dynamic, dynamic>.from(
-                    childrenSnapshot.data!.snapshot.value as Map,
-                  );
-
-                  childrenMap.forEach((key, value) {
-                    final childData = Map<dynamic, dynamic>.from(value);
-                    final childParentUid = childData['parentUid'];
-
-                    final bool isFamilyChild = (childParentUid == _currentUid) ||
-                        (hasSecondParent &&
-                            childParentUid == linkedParentUid);
-
-                    if (isFamilyChild) {
-                      familyChildren.add(MapEntry(key.toString(), childData));
-                    }
-                  });
-                }
-
-                final protectionReport = _evaluateFamilyProtection(
-                  familyChildren: familyChildren,
-                  hasSecondParent: hasSecondParent,
-                );
-
-                final String familyChatId =
-                    FamilyChatService.resolveFamilyChatId(
-                  primaryParentUid: _currentUid,
-                  linkedParentUid: linkedParentUid,
-                );
-
-                if (familyChatId.isNotEmpty && _currentUid.isNotEmpty) {
-                  ChatNotificationService.startListening(
-                    chatId: familyChatId,
-                    currentMemberId: _currentUid,
+              stream: familyChatId.isEmpty
+                  ? const Stream.empty()
+                  : FirebaseDatabase.instance
+                      .ref('familyChats/$familyChatId')
+                      .onValue,
+              builder: (context, chatSnapshot) {
+                if (chatSnapshot.hasError) {
+                  AppLogService.error(
+                    'PARENT_CHAT_STREAM',
+                    chatSnapshot.error!,
                   );
                 }
 
-                final List<String> allMemberIds = [
-                  _currentUid,
-                  if (hasSecondParent) linkedParentUid,
-                  ...familyChildren.map((e) => e.key),
-                ];
+                int unreadCount = 0;
+                final rawChat = chatSnapshot.data?.snapshot.value;
+                if (rawChat is Map) {
+                  final chatData = Map<dynamic, dynamic>.from(rawChat);
+                  if (chatData['unreadBy'] is Map) {
+                    final unreadMap = Map<dynamic, dynamic>.from(
+                      chatData['unreadBy'] as Map,
+                    );
+                    unreadCount = int.tryParse(
+                          unreadMap[_currentUid]?.toString() ?? '0',
+                        ) ??
+                        0;
+                  }
+                }
 
-                return StreamBuilder<DatabaseEvent>(
-                  stream: familyChatId.isEmpty
-                      ? const Stream.empty()
-                      : FirebaseDatabase.instance
-                          .ref('familyChats/$familyChatId')
-                          .onValue,
-                  builder: (context, chatSnapshot) {
-                    int unreadCount = 0;
-
-                    if (chatSnapshot.hasData &&
-                        chatSnapshot.data!.snapshot.value != null) {
-                      final chatData = Map<dynamic, dynamic>.from(
-                        chatSnapshot.data!.snapshot.value as Map,
-                      );
-                      if (chatData['unreadBy'] is Map) {
-                        final unreadMap = Map<dynamic, dynamic>.from(
-                          chatData['unreadBy'] as Map,
-                        );
-                        unreadCount = int.tryParse(
-                              unreadMap[_currentUid]?.toString() ?? '0',
-                            ) ??
-                            0;
-                      }
-                    }
-
-                    return Scaffold(
-                      backgroundColor: Colors.transparent,
-                      appBar: AppBar(
-                        backgroundColor: Colors.transparent,
-                        elevation: 0,
-                        title: const Text(
-                          'Панель Родителя',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        iconTheme: const IconThemeData(color: Colors.white),
+                return Scaffold(
+                  backgroundColor: theme.scaffoldBackgroundColor,
+                  appBar: AppBar(
+                    centerTitle: true,
+                    elevation: 0,
+                    backgroundColor: theme.scaffoldBackgroundColor,
+                    title: const Text(
+                      'ПАНЕЛЬ РОДИТЕЛЯ',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
                       ),
-                      body: SafeArea(
-                        bottom: false,
-                        child: ListView(
-                          padding: const EdgeInsets.fromLTRB(
-                            16.0,
-                            8.0,
-                            16.0,
-                            96.0,
+                    ),
+                  ),
+                  body: SafeArea(
+                    bottom: false,
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                      children: [
+                        if (childrenSnapshot.hasError) ...[
+                          _buildStreamErrorCard(
+                            theme,
+                            'дети',
+                            childrenSnapshot.error,
                           ),
-                          children: [
-                            if (_notificationsDisabledWarning) ...[
-                              Card(
-                                elevation: 4,
-                                color: Colors.amber.shade50,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                  side: BorderSide(color: Colors.amber.shade700),
-                                ),
-                                child: ListTile(
-                                  dense: true,
-                                  leading: Icon(
-                                    Icons.notifications_off_rounded,
-                                    color: Colors.amber.shade900,
-                                  ),
-                                  title: const Text(
-                                    'Уведомления отключены',
-                                    style:
-                                        TextStyle(fontWeight: FontWeight.bold),
-                                  ),
-                                  subtitle: const Text(
-                                    'Включите уведомления, чтобы получать запросы ребёнка со звуком',
-                                    style: TextStyle(fontSize: 12),
-                                  ),
-                                  trailing: TextButton(
-                                    onPressed: () => openAppSettings(),
-                                    child: const Text('Включить'),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                            ],
-                            FamilyMembersCard(
-                              currentUid: _currentUid,
-                              myName: myName,
-                              myRole: myRole,
-                              myBirthDate: myBirthDate,
-                              myAvatarHash: myAvatarHash,
-                              linkedParentUid: linkedParentUid,
-                              hasSecondParent: hasSecondParent,
-                              familyChildren: familyChildren,
-                              isParentOnline: _isParentOnline,
-                              isChildOnline: _isChildOnline,
-                              onOpenMyProfile: _openMyProfile,
-                              onMemberTap: (info) =>
-                                  ParentInfoSheets.showMemberInfo(
-                                context,
-                                info,
-                              ),
-                              onLinkedChildTap: (childId, childName) {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => ChildDetailScreen(
-                                      childId: childId,
-                                      childName: childName,
-                                    ),
-                                  ),
-                                );
-                              },
-                              onUnlinkedChildTap: (childId, childName) {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => ChildQrDisplayScreen(
-                                      childId: childId,
-                                      childName: childName,
-                                    ),
-                                  ),
-                                );
-                              },
-                              onAddChildTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) =>
-                                        const AddChildScreen(),
-                                  ),
-                                );
-                              },
-                              onAddSecondParentTap: () =>
-                                  ParentInfoSheets.showAddSecondMember(
-                                context,
-                                onGenerateQr: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) =>
-                                          const GenerateParentQrScreen(),
-                                    ),
-                                  );
-                                },
-                                onScanQr: _handleScanButtonTap,
+                          const SizedBox(height: 12),
+                        ],
+                        _ParentGridSection(
+                          currentUid: _currentUid,
+                          myName: myName,
+                          myRole: myRole,
+                          myBirthDate: myBirthDate,
+                          myAvatarHash: myAvatarHash,
+                          linkedParentUid: linkedParentUid,
+                          hasSecondParent: hasSecondParent,
+                          familyChildren: familyChildren,
+                          maxChildrenByTariff: maxChildrenByTariff,
+                          isParentOnline: _isParentOnline,
+                          isChildOnline: _isChildOnline,
+                          onOpenMyProfile: _openMyProfile,
+                          onMemberTap: (info) =>
+                              ParentInfoSheets.showMemberInfo(context, info),
+                          onAddSecondParentTap: () =>
+                              ParentInfoSheets.showAddSecondMember(
+                            context,
+                            onGenerateQr: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const GenerateParentQrScreen(),
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                      bottomNavigationBar: _ParentBottomBar(
-                        unreadChatCount: unreadCount,
-                        protectionPercent: protectionReport.percent,
-                        onChatTap: () {
-                          if (familyChatId.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Семейный чат пока недоступен'),
-                              ),
-                            );
-                            return;
-                          }
-                          Navigator.push(
+                            onScanQr: _handleScanButtonTap,
+                          ),
+                          onLinkedChildTap: (childId, childName) =>
+                              Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) => FamilyChatScreen(
-                                chatId: familyChatId,
-                                currentUserId: _currentUid,
-                                currentUserName: '$myRole $myName',
-                                currentUserRole: 'parent',
-                                allFamilyMemberIds: allMemberIds,
+                              builder: (_) => ChildDetailScreen(
+                                childId: childId,
+                                childName: childName,
                               ),
                             ),
-                          );
-                        },
-                        onProtectionTap: () =>
-                            ParentInfoSheets.showProtectionDetails(
-                          context,
-                          protectionReport,
+                          ),
+                          onUnlinkedChildTap: (childId, childName) =>
+                              Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => ChildQrDisplayScreen(
+                                childId: childId,
+                                childName: childName,
+                              ),
+                            ),
+                          ),
+                          onAddChildTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const AddChildScreen(),
+                            ),
+                          ),
                         ),
-                        onSettingsTap: () => _showSettingsSheet(context),
-                      ),
-                    );
-                  },
+                        if (_notificationsDisabledWarning) ...[
+                          const SizedBox(height: 14),
+                          _NotificationWarningBanner(
+                            onOpenSettings: () => openAppSettings(),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  bottomNavigationBar: _ParentBottomBar(
+                    unreadChatCount: unreadCount,
+                    protectionPercent: protectionReport.percent,
+                    onChatTap: () {
+                      if (familyChatId.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Семейный чат пока недоступен'),
+                          ),
+                        );
+                        return;
+                      }
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => FamilyChatScreen(
+                            chatId: familyChatId,
+                            currentUserId: _currentUid,
+                            currentUserName: '$myRole $myName',
+                            currentUserRole: 'parent',
+                            allFamilyMemberIds: allMemberIds,
+                          ),
+                        ),
+                      );
+                    },
+                    onProtectionTap: () =>
+                        ParentInfoSheets.showProtectionDetails(
+                      context,
+                      protectionReport,
+                    ),
+                    onSettingsTap: () => _showSettingsSheet(context),
+                  ),
                 );
               },
             );
           },
+        );
+      },
+    );
+  }
+}
+
+class _ParentGridSection extends StatelessWidget {
+  final String currentUid;
+  final String myName;
+  final String myRole;
+  final String myBirthDate;
+  final String myAvatarHash;
+  final String? linkedParentUid;
+  final bool hasSecondParent;
+  final List<MapEntry<String, Map<dynamic, dynamic>>> familyChildren;
+  final int? maxChildrenByTariff;
+  final bool Function(Map<dynamic, dynamic> userData) isParentOnline;
+  final bool Function(Map<dynamic, dynamic> childData) isChildOnline;
+  final VoidCallback onOpenMyProfile;
+  final void Function(FamilyMemberInfo info) onMemberTap;
+  final VoidCallback onAddSecondParentTap;
+  final void Function(String childId, String childName) onLinkedChildTap;
+  final void Function(String childId, String childName) onUnlinkedChildTap;
+  final VoidCallback onAddChildTap;
+
+  const _ParentGridSection({
+    required this.currentUid,
+    required this.myName,
+    required this.myRole,
+    required this.myBirthDate,
+    required this.myAvatarHash,
+    required this.linkedParentUid,
+    required this.hasSecondParent,
+    required this.familyChildren,
+    required this.maxChildrenByTariff,
+    required this.isParentOnline,
+    required this.isChildOnline,
+    required this.onOpenMyProfile,
+    required this.onMemberTap,
+    required this.onAddSecondParentTap,
+    required this.onLinkedChildTap,
+    required this.onUnlinkedChildTap,
+    required this.onAddChildTap,
+  });
+
+  Widget _buildSecondParentCell(BuildContext context) {
+    final partnerUid = linkedParentUid?.trim() ?? '';
+    if (!hasSecondParent || partnerUid.isEmpty) {
+      return _AddSlotTile(
+        icon: Icons.person_add_alt_1_rounded,
+        title: 'Второй родитель',
+        subtitle: 'Добавить по QR',
+        onTap: onAddSecondParentTap,
+      );
+    }
+
+    return StreamBuilder<DatabaseEvent>(
+      stream: FirebaseDatabase.instance.ref('users/$partnerUid').onValue,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _AddSlotTile(
+            icon: Icons.error_outline_rounded,
+            title: 'Второй родитель',
+            subtitle: 'Ошибка доступа',
+            onTap: onAddSecondParentTap,
+          );
+        }
+        final raw = snapshot.data?.snapshot.value;
+        if (raw is! Map) {
+          return const _GridSurface(
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          );
+        }
+        final data = Map<dynamic, dynamic>.from(raw);
+        final name = data['name']?.toString() ?? 'Родитель';
+        final role = data['familyRole']?.toString() ?? 'Родитель';
+        final birth = data['birthDate']?.toString() ?? '';
+        final avatar = data['avatarHash']?.toString() ?? '';
+        final online = isParentOnline(data);
+
+        return _MemberGridTile(
+          name: '$role $name',
+          subtitle: online ? 'В сети' : 'Не в сети',
+          statusColor: online ? AppTheme.successColor : Colors.redAccent,
+          avatarBase64: avatar,
+          fallbackIcon: Icons.person_rounded,
+          onTap: () => onMemberTap(
+            FamilyMemberInfo(
+              name: name,
+              role: role,
+              birthDate: birth,
+              avatarHash: avatar,
+              isMe: false,
+              isOnline: online,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool canAddChild = maxChildrenByTariff == null ||
+        familyChildren.length < maxChildrenByTariff!;
+
+    final List<Widget> childTiles = <Widget>[
+      ...familyChildren.map<Widget>((entry) {
+        final childId = entry.key;
+        final childData = entry.value;
+        final name = childData['name']?.toString() ?? 'Ребёнок';
+        final role = childData['familyRole']?.toString() ?? 'Ребёнок';
+        final avatar = childData['avatarHash']?.toString() ?? '';
+        final bool isLinked = childData['isLinked'] == true;
+        final bool isOnline = isLinked && isChildOnline(childData);
+
+        return _MemberGridTile(
+          name: '$role $name',
+          subtitle: !isLinked
+              ? 'Ждёт привязки'
+              : (isOnline ? 'В сети' : 'Офлайн'),
+          statusColor: !isLinked
+              ? AppTheme.warningColor
+              : (isOnline ? AppTheme.successColor : Colors.redAccent),
+          avatarBase64: avatar,
+          fallbackIcon:
+              isLinked ? Icons.child_care_rounded : Icons.hourglass_top_rounded,
+          onTap: () => isLinked
+              ? onLinkedChildTap(childId, name)
+              : onUnlinkedChildTap(childId, name),
+        );
+      }),
+      if (canAddChild)
+        _AddSlotTile(
+          icon: Icons.child_care_rounded,
+          title: 'Добавить ребёнка',
+          subtitle: maxChildrenByTariff != null
+              ? '${familyChildren.length} из $maxChildrenByTariff'
+              : 'Новый профиль',
+          onTap: onAddChildTap,
         ),
+    ];
+
+    final List<Widget> childRows = <Widget>[];
+    for (int i = 0; i < childTiles.length; i += 2) {
+      final Widget left = childTiles[i];
+      final Widget right = (i + 1 < childTiles.length)
+          ? childTiles[i + 1]
+          : const SizedBox.shrink();
+      childRows.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Row(
+            children: [
+              Expanded(child: left),
+              const SizedBox(width: 12),
+              Expanded(child: right),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _MemberGridTile(
+                name: '$myRole $myName',
+                subtitle: 'Вы • В сети',
+                statusColor: AppTheme.successColor,
+                avatarBase64: myAvatarHash,
+                fallbackIcon: Icons.person_rounded,
+                onTap: onOpenMyProfile,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: _buildSecondParentCell(context)),
+          ],
+        ),
+        ...childRows,
       ],
+    );
+  }
+}
+
+class _GridSurface extends StatelessWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final bool dashed;
+
+  const _GridSurface({
+    required this.child,
+    this.onTap,
+    this.dashed = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final borderColor = isDark
+        ? AppTheme.darkButtonBorder
+        : AppTheme.lightButtonBorder;
+
+    return Material(
+      color: theme.colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(
+          color: borderColor,
+          width: dashed ? 1.4 : 1.0,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: 128,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _MemberGridTile extends StatelessWidget {
+  final String name;
+  final String subtitle;
+  final Color statusColor;
+  final String avatarBase64;
+  final IconData fallbackIcon;
+  final VoidCallback onTap;
+
+  const _MemberGridTile({
+    required this.name,
+    required this.subtitle,
+    required this.statusColor,
+    required this.avatarBase64,
+    required this.fallbackIcon,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return _GridSurface(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            UserAvatarWidget(
+              avatarBase64: avatarBase64,
+              radius: 26,
+              fallbackIcon: fallbackIcon,
+              fallbackBackgroundColor:
+                  theme.colorScheme.primary.withValues(alpha: 0.12),
+              fallbackIconColor: theme.colorScheme.primary,
+              borderWidth: 2.5,
+              borderColor: statusColor,
+              showShadow: false,
+              updateNotifier: GithubUpdateService.activityNotifier,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: statusColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AddSlotTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _AddSlotTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return _GridSurface(
+      dashed: true,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(
+              height: 44,
+              child: Icon(
+                icon,
+                size: 28,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: theme.textTheme.bodyMedium?.color,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NotificationWarningBanner extends StatelessWidget {
+  final VoidCallback onOpenSettings;
+
+  const _NotificationWarningBanner({required this.onOpenSettings});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: isDark
+            ? AppTheme.warningColor.withValues(alpha: 0.14)
+            : Colors.amber.shade50,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: AppTheme.warningColor.withValues(alpha: 0.6),
+        ),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.notifications_off_rounded,
+            color: AppTheme.warningColor,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Уведомления отключены — включите для запросов ребёнка',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: onOpenSettings,
+            child: const Text('Включить'),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -807,22 +1350,31 @@ class _ParentBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final protectionColor = protectionPercent >= 80
-        ? Colors.green.shade700
-        : (protectionPercent >= 50
-            ? Colors.orange.shade800
-            : Colors.redAccent);
+        ? AppTheme.successColor
+        : (protectionPercent >= 50 ? AppTheme.warningColor : AppTheme.errorColor);
+
+    final barFill = isDark
+        ? const Color(0xFF151922)
+        : theme.colorScheme.surface;
+    final barBorder = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : AppTheme.lightButtonBorder;
 
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
         child: Material(
-          color: Colors.white.withValues(alpha: 0.96),
-          elevation: 10,
-          borderRadius: BorderRadius.circular(22),
+          color: barFill,
+          shape: StadiumBorder(
+            side: BorderSide(color: barBorder, width: 1),
+          ),
+          clipBehavior: Clip.antiAlias,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             child: Row(
               children: [
                 Expanded(
@@ -830,7 +1382,7 @@ class _ParentBottomBar extends StatelessWidget {
                     icon: Icons.chat_bubble_rounded,
                     label: 'Чат',
                     badgeCount: unreadChatCount,
-                    color: Colors.blue.shade700,
+                    color: theme.colorScheme.primary,
                     onTap: onChatTap,
                   ),
                 ),
@@ -846,7 +1398,7 @@ class _ParentBottomBar extends StatelessWidget {
                   child: _BottomBarButton(
                     icon: Icons.settings_rounded,
                     label: 'Настройки',
-                    color: const Color(0xFF334155),
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
                     onTap: onSettingsTap,
                   ),
                 ),

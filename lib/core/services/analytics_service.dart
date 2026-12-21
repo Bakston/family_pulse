@@ -1,7 +1,7 @@
 import 'package:firebase_database/firebase_database.dart';
 import 'package:latlong2/latlong.dart';
 
-import 'analytics_models.dart';
+import '../models/analytics_models.dart';
 import 'app_log_service.dart';
 import 'location_analytics_helper.dart';
 

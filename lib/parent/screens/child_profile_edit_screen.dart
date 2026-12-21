@@ -1,11 +1,9 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:firebase_database/firebase_database.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_theme.dart';
 import '../../features/widgets/profile_editor_card.dart';
-
-const Color parentTextPrimary = Colors.white;
 
 class ChildProfileEditScreen extends StatefulWidget {
   final String childId;
@@ -238,74 +236,62 @@ class _ChildProfileEditScreenState extends State<ChildProfileEditScreen> {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final bgColor = isDark ? AppTheme.darkBackground : AppTheme.parentBackground;
+    final textPrimary =
+        isDark ? AppTheme.darkTextPrimary : AppTheme.parentTextPrimary;
 
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: Image.asset(
-            AppTheme.parentBackgroundAsset,
-            fit: BoxFit.cover,
+    return Scaffold(
+      backgroundColor: bgColor,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        automaticallyImplyLeading: false,
+        title: Text(
+          'Профиль ребёнка',
+          style: TextStyle(
+            color: textPrimary,
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
           ),
         ),
-        Positioned.fill(
-          child: Container(
-            color: Colors.black.withValues(alpha: 0.45),
-          ),
-        ),
-        Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            automaticallyImplyLeading: false,
-            title: const Text(
-              'Профиль ребёнка',
-              style: TextStyle(
-                color: parentTextPrimary,
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
+      ),
+      body: _isLoading
+          ? Center(child: CircularProgressIndicator(color: textPrimary))
+          : SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                child: ProfileEditorCard(
+                  name: _name,
+                  role: _role,
+                  birthDate: _birthDate,
+                  login: _login,
+                  password: _password,
+                  pin: _pin,
+                  avatarHash: _avatarHash,
+                  showPinField: _hasPinInDb,
+                  availableRoles: const ['Сын', 'Дочь'],
+                  defaultDisplayName: 'Ребёнок',
+                  fallbackAvatarIcon: Icons.child_care,
+                  accentColor: theme.colorScheme.primary,
+                  initialBirthDate: DateTime(now.year - 10, 1, 1),
+                  firstBirthDate: DateTime(2000),
+                  lastBirthDate: now,
+                  isSaving: _isSaving,
+                  onNameChanged: (v) => setState(() => _name = v),
+                  onRoleChanged: (v) => setState(() => _role = v),
+                  onBirthDateChanged: (v) => setState(() => _birthDate = v),
+                  onLoginChanged: (v) => setState(() => _login = v),
+                  onPasswordChanged: (v) => setState(() => _password = v),
+                  onPinChanged: (v) => setState(() => _pin = v),
+                  onAvatarChanged: (v) => setState(() => _avatarHash = v),
+                  onSave: _saveChildProfile,
+                  onClose: () => Navigator.pop(context),
+                  onDelete: _confirmDeleteChild,
+                ),
               ),
             ),
-          ),
-          body: _isLoading
-              ? const Center(
-                  child: CircularProgressIndicator(color: parentTextPrimary),
-                )
-              : SafeArea(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                    child: ProfileEditorCard(
-                      name: _name,
-                      role: _role,
-                      birthDate: _birthDate,
-                      login: _login,
-                      password: _password,
-                      pin: _pin,
-                      avatarHash: _avatarHash,
-                      showPinField: _hasPinInDb,
-                      availableRoles: const ['Сын', 'Дочь'],
-                      defaultDisplayName: 'Ребёнок',
-                      fallbackAvatarIcon: Icons.child_care,
-                      accentColor: Colors.purple.shade600,
-                      initialBirthDate: DateTime(now.year - 10, 1, 1),
-                      firstBirthDate: DateTime(2000),
-                      lastBirthDate: now,
-                      isSaving: _isSaving,
-                      onNameChanged: (v) => setState(() => _name = v),
-                      onRoleChanged: (v) => setState(() => _role = v),
-                      onBirthDateChanged: (v) => setState(() => _birthDate = v),
-                      onLoginChanged: (v) => setState(() => _login = v),
-                      onPasswordChanged: (v) => setState(() => _password = v),
-                      onPinChanged: (v) => setState(() => _pin = v),
-                      onAvatarChanged: (v) => setState(() => _avatarHash = v),
-                      onSave: _saveChildProfile,
-                      onClose: () => Navigator.pop(context),
-                      onDelete: _confirmDeleteChild,
-                    ),
-                  ),
-                ),
-        ),
-      ],
     );
   }
 }

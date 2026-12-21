@@ -207,7 +207,8 @@ class FamilyMembersCard extends StatelessWidget {
   }
 
   Widget _buildNav() {
-    final hasPartner = hasSecondParent && linkedParentUid != null;
+    final cleanPartnerUid = linkedParentUid?.trim() ?? '';
+    final hasPartner = hasSecondParent && cleanPartnerUid.isNotEmpty;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -224,11 +225,23 @@ class FamilyMembersCard extends StatelessWidget {
         if (hasPartner)
           StreamBuilder<DatabaseEvent>(
             stream: FirebaseDatabase.instance
-                .ref('users/$linkedParentUid')
+                .ref('users/$cleanPartnerUid')
                 .onValue,
             builder: (context, partnerSnapshot) {
-              if (!partnerSnapshot.hasData ||
-                  partnerSnapshot.data!.snapshot.value == null) {
+              if (partnerSnapshot.hasError) {
+                return const ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.symmetric(horizontal: 4),
+                  leading: Icon(
+                    Icons.error_outline,
+                    color: Colors.redAccent,
+                  ),
+                  title: Text('Нет доступа к профилю второго родителя'),
+                );
+              }
+
+              final rawValue = partnerSnapshot.data?.snapshot.value;
+              if (rawValue is! Map) {
                 return const ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.symmetric(horizontal: 4),
@@ -240,9 +253,7 @@ class FamilyMembersCard extends StatelessWidget {
                 );
               }
 
-              final partnerData = Map<dynamic, dynamic>.from(
-                partnerSnapshot.data!.snapshot.value as Map,
-              );
+              final partnerData = Map<dynamic, dynamic>.from(rawValue);
               final partnerName = partnerData['name']?.toString() ?? 'Родитель';
               final partnerRole =
                   partnerData['familyRole']?.toString() ?? 'Родитель';

@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:firebase_database/firebase_database.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../../core/app_theme.dart';
 import '../../core/services/daily_tasks_service.dart';
 import '../../core/services/family_chat_service.dart';
@@ -558,316 +559,176 @@ class _ChildTasksScreenState extends State<ChildTasksScreen> {
             goalStatus == 'rejected' ||
             goalStatus == 'completed';
 
-        return Stack(
-          children: [
-            Positioned.fill(
-              child: Image.asset(
-                palette.backgroundAsset,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) =>
-                    Container(color: palette.background),
+        return Scaffold(
+          backgroundColor: palette.background,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            iconTheme: IconThemeData(color: palette.textPrimary),
+            title: Text(
+              'Задания и цели',
+              style: TextStyle(
+                color: palette.textPrimary,
+                fontWeight: FontWeight.bold,
               ),
             ),
-            Positioned.fill(
-              child:
-                  Container(color: palette.background.withValues(alpha: 0.55)),
-            ),
-            Scaffold(
-              backgroundColor: Colors.transparent,
-              appBar: AppBar(
-                backgroundColor: Colors.transparent,
-                elevation: 0,
-                iconTheme: IconThemeData(color: palette.textPrimary),
-                title: Text(
-                  'Задания и цели',
-                  style: TextStyle(
-                    color: palette.textPrimary,
-                    fontWeight: FontWeight.bold,
+            actions: [
+              IconButton(
+                tooltip: 'История заданий и целей',
+                icon: Icon(
+                  Icons.history_rounded,
+                  color: palette.primaryAccent,
+                ),
+                onPressed: () => _showChildHistorySheet(palette, childData),
+              ),
+            ],
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              // БЛОК 1: ЕДИНСТВЕННАЯ ЦЕЛЬ И ЕЁ СТАТУС
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: palette.glassPanel,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: goalStatus == 'pending'
+                        ? AppTheme.warningColor.withValues(alpha: 0.7)
+                        : (goalStatus == 'review' || isGoalPointsReached)
+                            ? AppTheme.successColor.withValues(alpha: 0.8)
+                            : palette.primaryAccent.withValues(alpha: 0.35),
+                    width: 1.3,
                   ),
                 ),
-                actions: [
-                  IconButton(
-                    tooltip: 'История заданий и целей',
-                    icon: Icon(
-                      Icons.history_rounded,
-                      color: palette.primaryAccent,
-                    ),
-                    onPressed: () =>
-                        _showChildHistorySheet(palette, childData),
-                  ),
-                ],
-              ),
-              body: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                children: [
-                  // БЛОК 1: ЕДИНСТВЕННАЯ ЦЕЛЬ И ЕЁ СТАТУС
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: palette.glassPanel,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: goalStatus == 'pending'
-                            ? AppTheme.warningColor.withValues(alpha: 0.7)
-                            : (goalStatus == 'review' || isGoalPointsReached)
-                                ? AppTheme.successColor.withValues(alpha: 0.8)
-                                : palette.primaryAccent
-                                    .withValues(alpha: 0.35),
-                        width: 1.3,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'Моя цель',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: palette.textSecondary,
-                              ),
-                            ),
-                            if (goalStatus == 'pending')
-                              _buildStatusBadge(
-                                label: '⏳ Ожидает одобрения',
-                                color: AppTheme.warningColor,
-                              )
-                            else if (goalStatus == 'review')
-                              _buildStatusBadge(
-                                label: '🎁 На проверке у родителей',
-                                color: AppTheme.successColor,
-                              )
-                            else if (goalStatus == 'active')
-                              _buildStatusBadge(
-                                label: 'Выполняется',
-                                color: palette.primaryAccent,
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        if (goalStatus == 'none' || goalTitle.isEmpty) ...[
-                          Text(
-                            'Цель ещё не выбрана',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: palette.textPrimary,
-                            ),
+                        Text(
+                          'Моя цель',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: palette.textSecondary,
                           ),
-                          const SizedBox(height: 6),
+                        ),
+                        if (goalStatus == 'pending')
+                          _buildStatusBadge(
+                            label: '⏳ Ожидает одобрения',
+                            color: AppTheme.warningColor,
+                          )
+                        else if (goalStatus == 'review')
+                          _buildStatusBadge(
+                            label: '🎁 На проверке у родителей',
+                            color: AppTheme.successColor,
+                          )
+                        else if (goalStatus == 'active')
+                          _buildStatusBadge(
+                            label: 'Выполняется',
+                            color: palette.primaryAccent,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (goalStatus == 'none' || goalTitle.isEmpty) ...[
+                      Text(
+                        'Цель ещё не выбрана',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Накоплено баллов: $currentPoints Б',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: currentPoints < 0
+                              ? AppTheme.errorColor
+                              : palette.primaryAccent,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ] else ...[
+                      Text(
+                        goalTitle,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      if (goalStatus == 'rejected') ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Родители отклонили эту цель. Выбери другую награду или скорректируй баллы.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.errorColor,
+                          ),
+                        ),
+                      ] else if (goalStatus == 'completed') ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          '🎉 Цель достигнута и закрыта родителями! Можно поставить новую.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.successColor,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 10,
+                          backgroundColor:
+                              palette.textSecondary.withValues(alpha: 0.25),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            goalStatus == 'pending'
+                                ? AppTheme.warningColor
+                                : (goalStatus == 'review' ||
+                                        isGoalPointsReached)
+                                    ? AppTheme.successColor
+                                    : palette.primaryAccent,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
                           Text(
-                            'Накоплено баллов: $currentPoints Б',
+                            'Накоплено: $currentPoints из $targetPoints Б',
                             style: TextStyle(
                               fontSize: 13,
+                              fontWeight: FontWeight.w600,
                               color: currentPoints < 0
                                   ? AppTheme.errorColor
                                   : palette.primaryAccent,
-                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ] else ...[
                           Text(
-                            goalTitle,
+                            '${(progress * 100).round()}%',
                             style: TextStyle(
-                              fontSize: 20,
+                              fontSize: 13,
                               fontWeight: FontWeight.bold,
                               color: palette.textPrimary,
                             ),
                           ),
-                          if (goalStatus == 'rejected') ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              'Родители отклонили эту цель. Выбери другую награду или скорректируй баллы.',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.errorColor,
-                              ),
-                            ),
-                          ] else if (goalStatus == 'completed') ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              '🎉 Цель достигнута и закрыта родителями! Можно поставить новую.',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppTheme.successColor,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 12),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: LinearProgressIndicator(
-                              value: progress,
-                              minHeight: 10,
-                              backgroundColor:
-                                  palette.textSecondary.withValues(alpha: 0.25),
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                goalStatus == 'pending'
-                                    ? AppTheme.warningColor
-                                    : (goalStatus == 'review' ||
-                                            isGoalPointsReached)
-                                        ? AppTheme.successColor
-                                        : palette.primaryAccent,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'Накоплено: $currentPoints из $targetPoints Б',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: currentPoints < 0
-                                      ? AppTheme.errorColor
-                                      : palette.primaryAccent,
-                                ),
-                              ),
-                              Text(
-                                '${(progress * 100).round()}%',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                  color: palette.textPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
                         ],
-
-                        if (isGoalPointsReached) ...[
-                          const SizedBox(height: 14),
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.successColor,
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              onPressed: () => _sendGoalToReview(goalTitle),
-                              icon: const Icon(Icons.card_giftcard_rounded),
-                              label: const Text(
-                                'ЦЕЛЬ ДОСТИГНУТА! ЗАБРАТЬ НАГРАДУ',
-                                style: TextStyle(fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                          ),
-                        ],
-
-                        if (canProposeNewGoal) ...[
-                          const SizedBox(height: 14),
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: palette.primaryAccent,
-                                side: BorderSide(color: palette.primaryAccent),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              onPressed: () => _showProposeGoalDialog(
-                                initialTitle:
-                                    goalStatus == 'rejected' ? goalTitle : '',
-                                initialTarget:
-                                    targetPoints > 0 ? targetPoints : 5000,
-                                preservedCurrent: currentPoints,
-                              ),
-                              icon: const Icon(Icons.flag_rounded),
-                              label: const Text('Установить цель'),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // БЛОК 2: КНОПКА ЗАПРОСА НОВОГО ЗАДАНИЯ У РОДИТЕЛЕЙ
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
-                      backgroundColor: palette.primaryAccent,
-                      foregroundColor: palette.background,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
                       ),
-                    ),
-                    onPressed: _requestNewTaskFromParent,
-                    icon: const Icon(Icons.add_task_rounded),
-                    label: const Text(
-                      'ЗАПРОСИТЬ ЗАДАНИЕ У РОДИТЕЛЕЙ',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // БЛОК 3: ТЕКУЩИЕ ЗАДАНИЯ ОТ РОДИТЕЛЕЙ
-                  Text(
-                    'Задания от родителей (${currentTasks.length})',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  if (currentTasks.isEmpty)
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: palette.glassPanel,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Text(
-                        'Пока нет активных заданий. Нажми кнопку выше, чтобы попросить задание у родителей и заработать баллы!',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: palette.textSecondary,
-                          height: 1.4,
-                        ),
-                      ),
-                    )
-                  else
-                    ...currentTasks.map((task) {
-                      final status = task['status'] as String;
-                      final key = task['key'] as String;
-                      final title = task['title'] as String;
-                      final points = task['points'] as int;
-                      final bool isDaily = task['isDaily'] as bool;
-                      final int penaltyPoints = task['penaltyPoints'] as int;
-
-                      Widget actionWidget;
-                      if (status == 'available' || status == 'new') {
-                        actionWidget = ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: palette.primaryAccent,
-                            foregroundColor: palette.background,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: () => _updateTaskStatus(
-                            taskKey: key,
-                            taskTitle: title,
-                            newStatus: 'in_progress',
-                          ),
-                          child: const Text('Взять'),
-                        );
-                      } else if (status == 'in_progress') {
-                        actionWidget = ElevatedButton(
+                    ],
+                    if (isGoalPointsReached) ...[
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppTheme.successColor,
                             foregroundColor: Colors.white,
@@ -875,252 +736,370 @@ class _ChildTasksScreenState extends State<ChildTasksScreen> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          onPressed: () => _updateTaskStatus(
-                            taskKey: key,
-                            taskTitle: title,
-                            newStatus: 'review',
+                          onPressed: () => _sendGoalToReview(goalTitle),
+                          icon: const Icon(Icons.card_giftcard_rounded),
+                          label: const Text(
+                            'ЦЕЛЬ ДОСТИГНУТА! ЗАБРАТЬ НАГРАДУ',
+                            style: TextStyle(fontWeight: FontWeight.bold),
                           ),
-                          child: const Text('Выполнил'),
-                        );
-                      } else {
-                        actionWidget = Text(
-                          'На проверке',
+                        ),
+                      ),
+                    ],
+                    if (canProposeNewGoal) ...[
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: palette.primaryAccent,
+                            side: BorderSide(color: palette.primaryAccent),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: () => _showProposeGoalDialog(
+                            initialTitle:
+                                goalStatus == 'rejected' ? goalTitle : '',
+                            initialTarget:
+                                targetPoints > 0 ? targetPoints : 5000,
+                            preservedCurrent: currentPoints,
+                          ),
+                          icon: const Icon(Icons.flag_rounded),
+                          label: const Text('Установить цель'),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // БЛОК 2: КНОПКА ЗАПРОСА НОВОГО ЗАДАНИЯ У РОДИТЕЛЕЙ
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  backgroundColor: palette.primaryAccent,
+                  foregroundColor: palette.background,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                onPressed: _requestNewTaskFromParent,
+                icon: const Icon(Icons.add_task_rounded),
+                label: const Text(
+                  'ЗАПРОСИТЬ ЗАДАНИЕ У РОДИТЕЛЕЙ',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              // БЛОК 3: ТЕКУЩИЕ ЗАДАНИЯ ОТ РОДИТЕЛЕЙ
+              Text(
+                'Задания от родителей (${currentTasks.length})',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: palette.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (currentTasks.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: palette.glassPanel,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text(
+                    'Пока нет активных заданий. Нажми кнопку выше, чтобы попросить задание у родителей и заработать баллы!',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: palette.textSecondary,
+                      height: 1.4,
+                    ),
+                  ),
+                )
+              else
+                ...currentTasks.map((task) {
+                  final status = task['status'] as String;
+                  final key = task['key'] as String;
+                  final title = task['title'] as String;
+                  final points = task['points'] as int;
+                  final bool isDaily = task['isDaily'] as bool;
+                  final int penaltyPoints = task['penaltyPoints'] as int;
+
+                  Widget actionWidget;
+                  if (status == 'available' || status == 'new') {
+                    actionWidget = ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: palette.primaryAccent,
+                        foregroundColor: palette.background,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () => _updateTaskStatus(
+                        taskKey: key,
+                        taskTitle: title,
+                        newStatus: 'in_progress',
+                      ),
+                      child: const Text('Взять'),
+                    );
+                  } else if (status == 'in_progress') {
+                    actionWidget = ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.successColor,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () => _updateTaskStatus(
+                        taskKey: key,
+                        taskTitle: title,
+                        newStatus: 'review',
+                      ),
+                      child: const Text('Выполнил'),
+                    );
+                  } else {
+                    actionWidget = Text(
+                      'На проверке',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.warningColor,
+                      ),
+                    );
+                  }
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.glassPanel,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: status == 'review'
+                            ? AppTheme.warningColor.withValues(alpha: 0.6)
+                            : palette.primaryAccent.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    '+$points Б',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold,
+                                      color: palette.primaryAccent,
+                                    ),
+                                  ),
+                                  if (isDaily)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: penaltyPoints > 0
+                                            ? AppTheme.errorColor
+                                                .withValues(alpha: 0.22)
+                                            : palette.secondaryAccent
+                                                .withValues(alpha: 0.25),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        penaltyPoints > 0
+                                            ? '🔁 Каждый день • штраф -$penaltyPoints Б'
+                                            : '🔁 Каждый день',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: penaltyPoints > 0
+                                              ? AppTheme.errorColor
+                                              : palette.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        actionWidget,
+                      ],
+                    ),
+                  );
+                }),
+
+              // БЛОК 4: НЕВЫПОЛНЕННЫЕ / ПРОСРОЧЕННЫЕ ЗАДАНИЯ
+              if (uncompletedTasks.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(
+                  'Невыполненные задания (${uncompletedTasks.length})',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.errorColor,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ...uncompletedTasks.take(10).map((task) {
+                  final int points = task['points'] as int;
+                  final int finishedAt = task['finishedAt'] as int;
+                  final String dateStr = _formatDateTime(finishedAt);
+                  final String penaltyStr =
+                      points < 0 ? '$points Б' : 'Без штрафа';
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.glassPanel.withValues(alpha: 0.78),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppTheme.errorColor.withValues(alpha: 0.38),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                task['title'] as String,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.textPrimary,
+                                ),
+                              ),
+                              if (dateStr.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  dateStr,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: palette.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          penaltyStr,
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: AppTheme.warningColor,
-                          ),
-                        );
-                      }
-
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: palette.glassPanel,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: status == 'review'
-                                ? AppTheme.warningColor.withValues(alpha: 0.6)
-                                : palette.primaryAccent.withValues(alpha: 0.25),
+                            color: points < 0
+                                ? AppTheme.errorColor
+                                : palette.textSecondary,
                           ),
                         ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    title,
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w600,
-                                      color: palette.textPrimary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 4,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    children: [
-                                      Text(
-                                        '+$points Б',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: palette.primaryAccent,
-                                        ),
-                                      ),
-                                      if (isDaily)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: penaltyPoints > 0
-                                                ? AppTheme.errorColor
-                                                    .withValues(alpha: 0.22)
-                                                : palette.secondaryAccent
-                                                    .withValues(alpha: 0.25),
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                          ),
-                                          child: Text(
-                                            penaltyPoints > 0
-                                                ? '🔁 Каждый день • штраф -$penaltyPoints Б'
-                                                : '🔁 Каждый день',
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w600,
-                                              color: penaltyPoints > 0
-                                                  ? AppTheme.errorColor
-                                                  : palette.textPrimary,
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            actionWidget,
-                          ],
+                        const SizedBox(width: 6),
+                        Icon(
+                          Icons.cancel_rounded,
+                          color: AppTheme.errorColor,
+                          size: 20,
                         ),
-                      );
-                    }),
-
-                  // БЛОК 4: НЕВЫПОЛНЕННЫЕ / ПРОСРОЧЕННЫЕ ЗАДАНИЯ
-                  if (uncompletedTasks.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      'Невыполненные задания (${uncompletedTasks.length})',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.errorColor,
-                      ),
+                      ],
                     ),
-                    const SizedBox(height: 8),
-                    ...uncompletedTasks.take(10).map((task) {
-                      final int points = task['points'] as int;
-                      final int finishedAt = task['finishedAt'] as int;
-                      final String dateStr = _formatDateTime(finishedAt);
-                      final String penaltyStr =
-                          points < 0 ? '$points Б' : 'Без штрафа';
+                  );
+                }),
+              ],
 
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: palette.glassPanel.withValues(alpha: 0.78),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: AppTheme.errorColor.withValues(alpha: 0.38),
+              // БЛОК 5: ВЫПОЛНЕННЫЕ ЗАДАНИЯ
+              if (completedTasks.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(
+                  'Выполнено (${completedTasks.length})',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: palette.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ...completedTasks.map((task) {
+                  final points = task['points'] as int;
+                  final bool isDaily = task['isDaily'] as bool;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.glassPanel.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            isDaily
+                                ? '${task['title']} 🔁'
+                                : task['title'] as String,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: palette.textSecondary,
+                              decoration: TextDecoration.lineThrough,
+                            ),
                           ),
                         ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    task['title'] as String,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: palette.textPrimary,
-                                    ),
-                                  ),
-                                  if (dateStr.isNotEmpty) ...[
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      dateStr,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        color: palette.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              penaltyStr,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: points < 0
-                                    ? AppTheme.errorColor
-                                    : palette.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Icon(
-                              Icons.cancel_rounded,
-                              color: AppTheme.errorColor,
-                              size: 20,
-                            ),
-                          ],
+                        Text(
+                          '+$points Б',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.successColor,
+                          ),
                         ),
-                      );
-                    }),
-                  ],
-
-                  // БЛОК 5: ВЫПОЛНЕННЫЕ ЗАДАНИЯ
-                  if (completedTasks.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      'Выполнено (${completedTasks.length})',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: palette.textSecondary,
-                      ),
+                        const SizedBox(width: 6),
+                        const Icon(
+                          Icons.check_circle,
+                          color: AppTheme.successColor,
+                          size: 20,
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 8),
-                    ...completedTasks.map((task) {
-                      final points = task['points'] as int;
-                      final bool isDaily = task['isDaily'] as bool;
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: palette.glassPanel.withValues(alpha: 0.7),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                isDaily
-                                    ? '${task['title']} 🔁'
-                                    : task['title'] as String,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: palette.textSecondary,
-                                  decoration: TextDecoration.lineThrough,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              '+$points Б',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: AppTheme.successColor,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            const Icon(
-                              Icons.check_circle,
-                              color: AppTheme.successColor,
-                              size: 20,
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
-                  ],
-                ],
-              ),
-            ),
-          ],
+                  );
+                }),
+              ],
+            ],
+          ),
         );
       },
     );

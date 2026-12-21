@@ -1,14 +1,10 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:firebase_database/firebase_database.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'child_qr_display_screen.dart';
 
 import '../../core/app_theme.dart';
 import '../../features/widgets/family_calendar_widget.dart';
-
-// Глобальные дизайн-константы
-const Color parentGlassPanel = Color(0x33FFFFFF);
-const Color parentTextPrimary = Colors.white;
+import 'child_qr_display_screen.dart';
 
 class AddChildScreen extends StatefulWidget {
   const AddChildScreen({super.key});
@@ -21,7 +17,7 @@ class _AddChildScreenState extends State<AddChildScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
 
-  String _selectedRole = 'Сын'; // По умолчанию
+  String _selectedRole = 'Сын';
   DateTime? _birthDate;
   bool _isLoading = false;
 
@@ -70,7 +66,6 @@ class _AddChildScreenState extends State<AddChildScreen> {
         throw Exception('Не найден UID родителя в локальной сессии');
       }
 
-      // Создаем уникальный узел для ребенка в базе данных
       final childrenRef = FirebaseDatabase.instance.ref('children').push();
       final childId = childrenRef.key!;
 
@@ -78,32 +73,28 @@ class _AddChildScreenState extends State<AddChildScreen> {
         'childId': childId,
         'parentUid': parentUid,
         'name': _nameController.text.trim(),
-        'familyRole': _selectedRole, // Сын или Дочь
+        'familyRole': _selectedRole,
         'birthDate': _birthDate!.toIso8601String(),
-        'isLinked': false, // Станет true после того, как ребенок отсканирует QR
+        'isLinked': false,
         'createdAt': ServerValue.timestamp,
       };
 
-      // Записываем данные ребенка
       await childrenRef.set(childData);
 
       if (!mounted) return;
 
-      // Переходим на экран отображения QR-кода
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder:
-              (context) => ChildQrDisplayScreen(
-                childId: childId,
-                childName: _nameController.text.trim(),
-              ),
+          builder: (context) => ChildQrDisplayScreen(
+            childId: childId,
+            childName: _nameController.text.trim(),
+          ),
         ),
       );
     } catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Ошибка при сохранении: $e')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Ошибка при сохранении: $e')));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -111,164 +102,148 @@ class _AddChildScreenState extends State<AddChildScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        // 1. Фирменный фоновый рисунок
-        Positioned.fill(
-          child: Image.asset(
-            AppTheme.parentBackgroundAsset,
-            fit: BoxFit.cover,
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final bgColor = isDark ? AppTheme.darkBackground : AppTheme.parentBackground;
+    final surfaceColor =
+        isDark ? AppTheme.darkSurface : AppTheme.parentSurface;
+    final borderColor =
+        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
+    final textPrimary =
+        isDark ? AppTheme.darkTextPrimary : AppTheme.parentTextPrimary;
+    final textSecondary =
+        isDark ? AppTheme.darkTextSecondary : AppTheme.parentTextSecondary;
+
+    return Scaffold(
+      backgroundColor: bgColor,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        iconTheme: IconThemeData(color: textPrimary),
+        title: Text(
+          'Добавление ребёнка',
+          style: TextStyle(
+            color: textPrimary,
+            fontWeight: FontWeight.bold,
           ),
         ),
-        // 2. Затемняющая вуаль
-        Positioned.fill(
-          child: Container(color: Colors.black.withValues(alpha: 0.45)),
-        ),
-        // 3. Основной контент экрана
-        Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            iconTheme: const IconThemeData(color: parentTextPrimary),
-            title: const Text(
-              'Добавление ребёнка',
-              style: TextStyle(
-                color: parentTextPrimary,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(12.0),
+        child: Card(
+          elevation: 0,
+          color: surfaceColor,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(30),
+            side: BorderSide(color: borderColor, width: 1),
           ),
-          body: Padding(
-            padding: const EdgeInsets.all(5.0),
-            child: Card(
-              elevation: 8,
-              color: Colors.white.withValues(alpha: 0.92),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(30),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Form(
-                  key: _formKey,
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      const Text(
-                        'Заполните данные ребёнка для привязки устройства',
-                        style: TextStyle(fontSize: 15, color: Colors.black54),
-                      ),
-                      const SizedBox(height: 24),
+          child: Padding(
+            padding: const EdgeInsets.all(20.0),
+            child: Form(
+              key: _formKey,
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  Text(
+                    'Заполните данные ребёнка для привязки устройства',
+                    style: TextStyle(fontSize: 15, color: textSecondary),
+                  ),
+                  const SizedBox(height: 24),
 
-                      // Имя ребёнка
-                      TextFormField(
-                        controller: _nameController,
-                        decoration: InputDecoration(
-                          labelText: 'Имя ребёнка',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(30),
-                          ),
-                          prefixIcon: const Icon(Icons.person),
-                        ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'Введите имя ребёнка';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Выбор роли (Сын / Дочь)
-                      DropdownButtonFormField<String>(
-                        initialValue: _selectedRole,
-                        decoration: InputDecoration(
-                          labelText: 'Роль в семье',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(30),
-                          ),
-                          prefixIcon: const Icon(Icons.family_restroom),
-                        ),
-                        items: const [
-                          DropdownMenuItem(value: 'Сын', child: Text('Сын')),
-                          DropdownMenuItem(value: 'Дочь', child: Text('Дочь')),
-                        ],
-                        onChanged: (value) {
-                          if (value != null) {
-                            setState(() => _selectedRole = value);
-                          }
-                        },
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Выбор даты рождения
-                      InkWell(
-                        onTap: () => _selectBirthDate(context),
+                  TextFormField(
+                    controller: _nameController,
+                    decoration: InputDecoration(
+                      labelText: 'Имя ребёнка',
+                      border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(30),
-                        child: InputDecorator(
-                          decoration: InputDecoration(
-                            labelText: 'Дата рождения',
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(30),
+                      ),
+                      prefixIcon: const Icon(Icons.person),
+                    ),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Введите имя ребёнка';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 20),
+
+                  DropdownButtonFormField<String>(
+                    initialValue: _selectedRole,
+                    decoration: InputDecoration(
+                      labelText: 'Роль в семье',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                      prefixIcon: const Icon(Icons.family_restroom),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'Сын', child: Text('Сын')),
+                      DropdownMenuItem(value: 'Дочь', child: Text('Дочь')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => _selectedRole = value);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 20),
+
+                  InkWell(
+                    onTap: () => _selectBirthDate(context),
+                    borderRadius: BorderRadius.circular(30),
+                    child: InputDecorator(
+                      decoration: InputDecoration(
+                        labelText: 'Дата рождения',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(30),
+                        ),
+                        prefixIcon: const Icon(Icons.calendar_today),
+                      ),
+                      child: Text(
+                        _birthDate == null
+                            ? 'Календарь'
+                            : '${_birthDate!.day.toString().padLeft(2, '0')}.${_birthDate!.month.toString().padLeft(2, '0')}.${_birthDate!.year}',
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: _birthDate == null ? textSecondary : textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(60),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: AppTheme.pillRadius,
+                      ),
+                    ),
+                    onPressed: _isLoading ? null : _submitChildForm,
+                    child: _isLoading
+                        ? SizedBox(
+                            height: 24,
+                            width: 24,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: theme.colorScheme.onPrimary,
                             ),
-                            prefixIcon: const Icon(Icons.calendar_today),
-                          ),
-                          child: Text(
-                            _birthDate == null
-                                ? 'Календарь'
-                                : '${_birthDate!.day.toString().padLeft(2, '0')}.${_birthDate!.month.toString().padLeft(2, '0')}.${_birthDate!.year}',
+                          )
+                        : const Text(
+                            'ДОБАВИТЬ РЕБЁНКА',
                             style: TextStyle(
                               fontSize: 16,
-                              color: _birthDate == null
-                                  ? Colors.grey.shade600
-                                  : Colors.black87,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 32),
-
-                      // Кнопка продолжения (Генерация QR) с капсульным скруглением
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(60),
-                          backgroundColor: parentGlassPanel,
-                          foregroundColor: parentTextPrimary,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(30),
-                            side: BorderSide(
-                              color: Colors.white.withValues(alpha: 0.3),
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                        onPressed: _isLoading ? null : _submitChildForm,
-                        child:
-                            _isLoading
-                                ? const SizedBox(
-                                  height: 24,
-                                  width: 24,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                                : const Text(
-                                  'ДОБАВИТЬ РЕБЁНКА',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                      ),
-                    ],
                   ),
-                ),
+                ],
               ),
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 }

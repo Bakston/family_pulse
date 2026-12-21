@@ -37,6 +37,7 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
   Uint8List? _cachedBytes;
   String? _lastRaw;
   bool _isNetwork = false;
+  bool _memoryImageFailed = false;
 
   @override
   void initState() {
@@ -53,6 +54,7 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
   }
 
   void _decodeImage() {
+    _memoryImageFailed = false;
     final raw = widget.avatarBase64?.trim() ?? '';
     if (raw.isEmpty) {
       _cachedBytes = null;
@@ -71,12 +73,28 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
 
     _isNetwork = false;
     try {
-      final cleanBase64 = raw.contains(',') ? raw.split(',').last : raw;
+      final cleanBase64 = (raw.contains(',') ? raw.split(',').last : raw).trim();
+      if (cleanBase64.isEmpty) {
+        _cachedBytes = null;
+        return;
+      }
       _cachedBytes = base64Decode(cleanBase64);
     } catch (e) {
       debugPrint('Ошибка декодирования Base64 аватарки: $e');
       _cachedBytes = null;
     }
+  }
+
+  Widget _buildFallbackCircle() {
+    return CircleAvatar(
+      radius: widget.radius,
+      backgroundColor: widget.fallbackBackgroundColor,
+      child: Icon(
+        widget.fallbackIcon,
+        size: widget.radius * 1.1,
+        color: widget.fallbackIconColor,
+      ),
+    );
   }
 
   Widget _buildBaseAvatar() {
@@ -87,31 +105,31 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
           width: widget.radius * 2,
           height: widget.radius * 2,
           fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => CircleAvatar(
-            radius: widget.radius,
-            backgroundColor: widget.fallbackBackgroundColor,
-            child: Icon(
-              widget.fallbackIcon,
-              size: widget.radius * 1.1,
-              color: widget.fallbackIconColor,
-            ),
-          ),
+          errorBuilder: (_, _, _) => _buildFallbackCircle(),
         ),
       );
     }
 
-    return CircleAvatar(
-      radius: widget.radius,
-      backgroundColor: widget.fallbackBackgroundColor,
-      backgroundImage: _cachedBytes != null ? MemoryImage(_cachedBytes!) : null,
-      child: _cachedBytes == null
-          ? Icon(
-              widget.fallbackIcon,
-              size: widget.radius * 1.1,
-              color: widget.fallbackIconColor,
-            )
-          : null,
-    );
+    if (_cachedBytes != null && !_memoryImageFailed) {
+      return ClipOval(
+        child: Image.memory(
+          _cachedBytes!,
+          width: widget.radius * 2,
+          height: widget.radius * 2,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && !_memoryImageFailed) {
+                setState(() => _memoryImageFailed = true);
+              }
+            });
+            return _buildFallbackCircle();
+          },
+        ),
+      );
+    }
+
+    return _buildFallbackCircle();
   }
 
   Widget _buildStaticAvatar() {
@@ -149,8 +167,8 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
       return _buildStaticAvatar();
     }
 
-    final size = (widget.radius + widget.borderWidth) * 2;
-    final innerSize = size - 6;
+    final size = ((widget.radius + widget.borderWidth) * 2).clamp(24.0, 240.0);
+    final innerSize = (size - 6).clamp(12.0, size);
 
     return ValueListenableBuilder<UpdateActivityState>(
       valueListenable: notifier,
@@ -160,6 +178,10 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
         }
 
         final isDownloading = state.stage == UpdateActivityStage.downloading;
+        final rawProgress = state.progress ?? (isDownloading ? 0.0 : 1.0);
+        final clampedProgress =
+            rawProgress.isFinite ? rawProgress.clamp(0.0, 1.0) : 0.0;
+
         final ringColor =
             isDownloading ? Colors.blue.shade500 : Colors.green.shade600;
         final bgColor = isDownloading
@@ -179,7 +201,7 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
                 width: size,
                 height: size,
                 child: CircularProgressIndicator(
-                  value: isDownloading ? state.progress : (state.progress ?? 1.0),
+                  value: clampedProgress,
                   strokeWidth: 3.0,
                   color: ringColor,
                   backgroundColor: ringColor.withValues(alpha: 0.22),

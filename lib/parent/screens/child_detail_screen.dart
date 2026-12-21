@@ -218,7 +218,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      ElevatedButton(
+                      FilledButton(
                         onPressed: () {
                           final rate = int.tryParse(rateController.text.trim());
                           if (rate == null || rate <= 0) {
@@ -307,7 +307,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                                       ),
                                       const SizedBox(width: 10),
                                       Expanded(
-                                        child: ElevatedButton(
+                                        child: FilledButton(
                                           onPressed: () {
                                             ScaffoldMessenger.of(context)
                                                 .showSnackBar(
@@ -352,329 +352,308 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: Image.asset(
-            AppTheme.parentBackgroundAsset,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              return Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.blueGrey.shade900, Colors.blue.shade900],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        Positioned.fill(
-          child: Container(color: Colors.black.withValues(alpha: 0.4)),
-        ),
-        StreamBuilder<DatabaseEvent>(
-          stream: _childRef.onValue,
-          builder: (context, childSnapshot) {
-            Map<dynamic, dynamic> childData = {};
-            if (childSnapshot.hasData &&
-                childSnapshot.data!.snapshot.value != null) {
-              childData = Map<dynamic, dynamic>.from(
-                childSnapshot.data!.snapshot.value as Map,
-              );
-            }
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final bgColor = isDark ? AppTheme.darkBackground : AppTheme.parentBackground;
+    final textPrimary =
+        isDark ? AppTheme.darkTextPrimary : AppTheme.parentTextPrimary;
+    final textSecondary =
+        isDark ? AppTheme.darkTextSecondary : AppTheme.parentTextSecondary;
 
-            final currentChildName =
-                childData['name']?.toString() ?? widget.childName;
-            final childAvatarHash = childData['avatarHash']?.toString() ?? '';
-            final childGender = _resolveChildGender(childData);
+    return StreamBuilder<DatabaseEvent>(
+      stream: _childRef.onValue,
+      builder: (context, childSnapshot) {
+        Map<dynamic, dynamic> childData = {};
+        if (childSnapshot.hasData &&
+            childSnapshot.data!.snapshot.value != null) {
+          childData = Map<dynamic, dynamic>.from(
+            childSnapshot.data!.snapshot.value as Map,
+          );
+        }
 
-            final birthDate =
-                CompanionService.extractBirthDateFromChildMap(childData);
-            ChildCompanion? companion;
-            if (childData['companion'] is Map) {
-              companion = ChildCompanion.fromMap(
-                Map<dynamic, dynamic>.from(childData['companion'] as Map),
-                birthDate: birthDate,
-              );
-            }
+        final currentChildName =
+            childData['name']?.toString() ?? widget.childName;
+        final childAvatarHash = childData['avatarHash']?.toString() ?? '';
+        final childGender = _resolveChildGender(childData);
 
-            final Map<dynamic, dynamic> rawExchangeRequests =
-                childData['exchangeRequests'] is Map
-                    ? Map<dynamic, dynamic>.from(
-                        childData['exchangeRequests'] as Map,
-                      )
-                    : {};
+        final birthDate =
+            CompanionService.extractBirthDateFromChildMap(childData);
+        ChildCompanion? companion;
+        if (childData['companion'] is Map) {
+          companion = ChildCompanion.fromMap(
+            Map<dynamic, dynamic>.from(childData['companion'] as Map),
+            birthDate: birthDate,
+          );
+        }
 
-            int pendingExchangeCount = 0;
-            rawExchangeRequests.forEach((_, val) {
-              if (val is Map &&
-                  (val['status']?.toString() ?? 'pending') == 'pending') {
-                pendingExchangeCount++;
-              }
-            });
-
-            int sparksPerStar = 2;
-            bool exchangeEnabled = true;
-            if (childData['companionExchange'] is Map) {
-              final exMap = Map<dynamic, dynamic>.from(
-                childData['companionExchange'] as Map,
-              );
-              final parsedRate =
-                  int.tryParse(exMap['sparksPerStar']?.toString() ?? '');
-              if (parsedRate != null && parsedRate > 0) {
-                sparksPerStar = parsedRate;
-              }
-              if (exMap['enabled'] is bool) {
-                exchangeEnabled = exMap['enabled'] as bool;
-              }
-            }
-
-            Map<dynamic, dynamic> locData = {};
-            if (childData['location'] != null) {
-              locData = Map<dynamic, dynamic>.from(
-                childData['location'] as Map,
-              );
-            }
-
-            final double? lat = double.tryParse(
-              locData['latitude']?.toString() ?? '',
-            );
-            final double? lng = double.tryParse(
-              locData['longitude']?.toString() ?? '',
-            );
-            final double accuracy =
-                double.tryParse(locData['accuracy']?.toString() ?? '0') ?? 0.0;
-            final double speed =
-                double.tryParse(locData['speed']?.toString() ?? '0') ?? 0.0;
-            final dynamic timestamp = locData['timestamp'];
-
-            final int batteryLevel =
-                int.tryParse(locData['batteryLevel']?.toString() ?? '100') ??
-                100;
-            final bool isCharging = locData['isCharging'] == true;
-
-            final bool hasCoords = lat != null && lng != null;
-            final double speedValueKmh = speed > 0 ? speed * 3.6 : 0.0;
-
-            final List<GeofencePoint> geofencesList = [];
-            if (childData['geofences'] is Map) {
-              final rawZones = Map<dynamic, dynamic>.from(
-                childData['geofences'] as Map,
-              );
-              rawZones.forEach((key, val) {
-                if (val is Map) {
-                  final zLat = double.tryParse(
-                    val['latitude']?.toString() ?? '',
-                  );
-                  final zLng = double.tryParse(
-                    val['longitude']?.toString() ?? '',
-                  );
-                  if (zLat != null && zLng != null) {
-                    geofencesList.add(
-                      GeofencePoint(
-                        id: key.toString(),
-                        title: val['title']?.toString() ?? 'Точка',
-                        iconType: val['iconType']?.toString() ?? 'other',
-                        center: LatLng(zLat, zLng),
-                        radiusMeters:
-                            double.tryParse(
-                              val['radius']?.toString() ?? '150',
-                            ) ??
-                            150,
-                      ),
-                    );
-                  }
-                }
-              });
-            }
-
-            final goalMap = childData['goal'] is Map
-                ? Map<dynamic, dynamic>.from(childData['goal'] as Map)
+        final Map<dynamic, dynamic> rawExchangeRequests =
+            childData['exchangeRequests'] is Map
+                ? Map<dynamic, dynamic>.from(
+                    childData['exchangeRequests'] as Map,
+                  )
                 : {};
-            final goalTitle = goalMap['title']?.toString() ?? '';
-            final goalStatus =
-                goalMap['status']?.toString() ??
-                (goalTitle.isNotEmpty ? 'active' : 'none');
-            final int currentPoints =
-                int.tryParse(goalMap['current']?.toString() ?? '0') ?? 0;
-            final int targetPoints =
-                int.tryParse(goalMap['target']?.toString() ?? '0') ?? 0;
 
-            int pendingRequestsCount = 0;
-            if (childData['taskRequests'] is Map) {
-              final rawReqs = Map<dynamic, dynamic>.from(
-                childData['taskRequests'] as Map,
+        int pendingExchangeCount = 0;
+        rawExchangeRequests.forEach((_, val) {
+          if (val is Map &&
+              (val['status']?.toString() ?? 'pending') == 'pending') {
+            pendingExchangeCount++;
+          }
+        });
+
+        int sparksPerStar = 2;
+        bool exchangeEnabled = true;
+        if (childData['companionExchange'] is Map) {
+          final exMap = Map<dynamic, dynamic>.from(
+            childData['companionExchange'] as Map,
+          );
+          final parsedRate =
+              int.tryParse(exMap['sparksPerStar']?.toString() ?? '');
+          if (parsedRate != null && parsedRate > 0) {
+            sparksPerStar = parsedRate;
+          }
+          if (exMap['enabled'] is bool) {
+            exchangeEnabled = exMap['enabled'] as bool;
+          }
+        }
+
+        Map<dynamic, dynamic> locData = {};
+        if (childData['location'] != null) {
+          locData = Map<dynamic, dynamic>.from(
+            childData['location'] as Map,
+          );
+        }
+
+        final double? lat = double.tryParse(
+          locData['latitude']?.toString() ?? '',
+        );
+        final double? lng = double.tryParse(
+          locData['longitude']?.toString() ?? '',
+        );
+        final double accuracy =
+            double.tryParse(locData['accuracy']?.toString() ?? '0') ?? 0.0;
+        final double speed =
+            double.tryParse(locData['speed']?.toString() ?? '0') ?? 0.0;
+        final dynamic timestamp = locData['timestamp'];
+
+        final int batteryLevel =
+            int.tryParse(locData['batteryLevel']?.toString() ?? '100') ?? 100;
+        final bool isCharging = locData['isCharging'] == true;
+
+        final bool hasCoords = lat != null && lng != null;
+        final double speedValueKmh = speed > 0 ? speed * 3.6 : 0.0;
+
+        final List<GeofencePoint> geofencesList = [];
+        if (childData['geofences'] is Map) {
+          final rawZones = Map<dynamic, dynamic>.from(
+            childData['geofences'] as Map,
+          );
+          rawZones.forEach((key, val) {
+            if (val is Map) {
+              final zLat = double.tryParse(
+                val['latitude']?.toString() ?? '',
               );
-              rawReqs.forEach((key, val) {
-                if (val is Map && val['status']?.toString() == 'pending') {
-                  pendingRequestsCount++;
-                }
-              });
-            }
-
-            int activeTasksCount = 0;
-            int reviewTasksCount = 0;
-            if (childData['tasks'] is Map) {
-              final rawTasks = Map<dynamic, dynamic>.from(
-                childData['tasks'] as Map,
+              final zLng = double.tryParse(
+                val['longitude']?.toString() ?? '',
               );
-              rawTasks.forEach((key, val) {
-                if (val is Map) {
-                  final status = val['status']?.toString() ?? 'available';
-                  if (status != 'done') {
-                    activeTasksCount++;
-                  }
-                  if (status == 'review') {
-                    reviewTasksCount++;
-                  }
-                }
-              });
-            }
-
-            return Scaffold(
-              backgroundColor: Colors.transparent,
-              appBar: AppBar(
-                backgroundColor: Colors.transparent,
-                elevation: 0,
-                iconTheme: const IconThemeData(color: Colors.white),
-                title: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: _openProfileEditScreen,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4.0),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        UserAvatarWidget(
-                          avatarBase64: childAvatarHash,
-                          radius: 16,
-                          fallbackIcon: Icons.child_care,
-                          fallbackBackgroundColor: Colors.purple.shade400,
-                          fallbackIconColor: Colors.white,
-                        ),
-                        const SizedBox(width: 10),
-                        Flexible(
-                          child: Text(
-                            currentChildName,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Icon(
-                          Icons.edit_rounded,
-                          size: 18,
-                          color: Colors.white70,
-                        ),
-                      ],
-                    ),
+              if (zLat != null && zLng != null) {
+                geofencesList.add(
+                  GeofencePoint(
+                    id: key.toString(),
+                    title: val['title']?.toString() ?? 'Точка',
+                    iconType: val['iconType']?.toString() ?? 'other',
+                    center: LatLng(zLat, zLng),
+                    radiusMeters: double.tryParse(
+                          val['radius']?.toString() ?? '150',
+                        ) ??
+                        150,
                   ),
-                ),
-              ),
-              body: SafeArea(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 24.0),
+                );
+              }
+            }
+          });
+        }
+
+        final goalMap = childData['goal'] is Map
+            ? Map<dynamic, dynamic>.from(childData['goal'] as Map)
+            : {};
+        final goalTitle = goalMap['title']?.toString() ?? '';
+        final goalStatus = goalMap['status']?.toString() ??
+            (goalTitle.isNotEmpty ? 'active' : 'none');
+        final int currentPoints =
+            int.tryParse(goalMap['current']?.toString() ?? '0') ?? 0;
+        final int targetPoints =
+            int.tryParse(goalMap['target']?.toString() ?? '0') ?? 0;
+
+        int pendingRequestsCount = 0;
+        if (childData['taskRequests'] is Map) {
+          final rawReqs = Map<dynamic, dynamic>.from(
+            childData['taskRequests'] as Map,
+          );
+          rawReqs.forEach((key, val) {
+            if (val is Map && val['status']?.toString() == 'pending') {
+              pendingRequestsCount++;
+            }
+          });
+        }
+
+        int activeTasksCount = 0;
+        int reviewTasksCount = 0;
+        if (childData['tasks'] is Map) {
+          final rawTasks = Map<dynamic, dynamic>.from(
+            childData['tasks'] as Map,
+          );
+          rawTasks.forEach((key, val) {
+            if (val is Map) {
+              final status = val['status']?.toString() ?? 'available';
+              if (status != 'done') {
+                activeTasksCount++;
+              }
+              if (status == 'review') {
+                reviewTasksCount++;
+              }
+            }
+          });
+        }
+
+        return Scaffold(
+          backgroundColor: bgColor,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            iconTheme: IconThemeData(color: textPrimary),
+            title: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: _openProfileEditScreen,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4.0),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    ChildDeviceStatsCard(
-                      isOnline: hasCoords,
-                      lastResponseText: _formatTimestamp(timestamp),
-                      batteryLevel: batteryLevel,
-                      isCharging: isCharging,
-                      onForceRefresh: () async {
-                        await _childRef.child('commands').update({
-                          'forceLocationAt': ServerValue.timestamp,
-                        });
-                      },
-                      childId: widget.childId,
-                      childName: currentChildName,
+                    UserAvatarWidget(
+                      avatarBase64: childAvatarHash,
+                      radius: 16,
+                      fallbackIcon: Icons.child_care,
+                      fallbackBackgroundColor: theme.colorScheme.primary,
+                      fallbackIconColor: theme.colorScheme.onPrimary,
                     ),
-                    const SizedBox(height: 10),
-                    ChildLocationFolderCard(
-                      childId: widget.childId,
-                      childName: currentChildName,
-                      childAvatarBase64: childAvatarHash,
-                      lat: lat,
-                      lng: lng,
-                      accuracyMeters: accuracy,
-                      speedKmh: speedValueKmh,
-                      formattedTimestamp: _formatTimestamp(timestamp),
-                      geofences: geofencesList,
-                    ),
-                    const SizedBox(height: 10),
-                    ChildScreenTimeCard(
-                      childName: currentChildName,
-                      childData: childData,
-                      onConfigurePressed: () =>
-                          _openAppsScreen(currentChildName),
-                    ),
-                    const SizedBox(height: 10),
-                    ParentCompanionCard(
-                      companion: companion,
-                      childGender: childGender,
-                      currentStars: currentPoints,
-                      pendingExchangeCount: pendingExchangeCount,
-                      sparksPerStar: sparksPerStar,
-                      onTap: () => _openCompanionExchangeSheet(
-                        currentChildName: currentChildName,
-                        currentStars: currentPoints,
-                        sparksPerStar: sparksPerStar,
-                        exchangeEnabled: exchangeEnabled,
-                        rawExchangeRequests: rawExchangeRequests,
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        currentChildName,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: textPrimary,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    ChildGoalCard(
-                      goalTitle: goalTitle,
-                      goalStatus: goalStatus,
-                      currentPoints: currentPoints,
-                      targetPoints: targetPoints,
-                      activeTasksCount: activeTasksCount,
-                      pendingActionsCount:
-                          reviewTasksCount + pendingRequestsCount,
-                      onApproveGoal: () => _goalActions.approveGoalDirectly(
-                        context: context,
-                        currentChildName: currentChildName,
-                        goalTitle: goalTitle,
-                        targetPoints: targetPoints,
-                      ),
-                      onEditGoal: () => _goalActions.showEditGoalDialog(
-                        context: context,
-                        currentChildName: currentChildName,
-                        currentTitle: goalTitle,
-                        currentTarget: targetPoints,
-                        currentPoints: currentPoints,
-                        isPendingApproval: goalStatus == 'pending',
-                      ),
-                      onRejectGoal: () => _goalActions.rejectGoal(
-                        context: context,
-                        currentChildName: currentChildName,
-                        goalTitle: goalTitle,
-                        targetPoints: targetPoints,
-                      ),
-                      onFinishGoalEarly: () => _goalActions.completeGoalEarly(
-                        context: context,
-                        currentChildName: currentChildName,
-                        goalTitle: goalTitle,
-                        currentPoints: currentPoints,
-                        targetPoints: targetPoints,
-                      ),
-                      onOpenTasksPressed: () =>
-                          _openTasksManagementScreen(currentChildName),
-                      onOpenHistoryPressed: () =>
-                          _openTasksHistoryScreen(currentChildName),
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.edit_rounded,
+                      size: 18,
+                      color: textSecondary,
                     ),
                   ],
                 ),
               ),
-            );
-          },
-        ),
-      ],
+            ),
+          ),
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 24.0),
+              children: [
+                ChildDeviceStatsCard(
+                  isOnline: hasCoords,
+                  lastResponseText: _formatTimestamp(timestamp),
+                  batteryLevel: batteryLevel,
+                  isCharging: isCharging,
+                  onForceRefresh: () async {
+                    await _childRef.child('commands').update({
+                      'forceLocationAt': ServerValue.timestamp,
+                    });
+                  },
+                  childId: widget.childId,
+                  childName: currentChildName,
+                ),
+                const SizedBox(height: 10),
+                ChildLocationFolderCard(
+                  childId: widget.childId,
+                  childName: currentChildName,
+                  childAvatarBase64: childAvatarHash,
+                  lat: lat,
+                  lng: lng,
+                  accuracyMeters: accuracy,
+                  speedKmh: speedValueKmh,
+                  formattedTimestamp: _formatTimestamp(timestamp),
+                  geofences: geofencesList,
+                ),
+                const SizedBox(height: 10),
+                ChildScreenTimeCard(
+                  childName: currentChildName,
+                  childData: childData,
+                  onConfigurePressed: () => _openAppsScreen(currentChildName),
+                ),
+                const SizedBox(height: 10),
+                ParentCompanionCard(
+                  companion: companion,
+                  childGender: childGender,
+                  currentStars: currentPoints,
+                  pendingExchangeCount: pendingExchangeCount,
+                  sparksPerStar: sparksPerStar,
+                  onTap: () => _openCompanionExchangeSheet(
+                    currentChildName: currentChildName,
+                    currentStars: currentPoints,
+                    sparksPerStar: sparksPerStar,
+                    exchangeEnabled: exchangeEnabled,
+                    rawExchangeRequests: rawExchangeRequests,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ChildGoalCard(
+                  goalTitle: goalTitle,
+                  goalStatus: goalStatus,
+                  currentPoints: currentPoints,
+                  targetPoints: targetPoints,
+                  activeTasksCount: activeTasksCount,
+                  pendingActionsCount: reviewTasksCount + pendingRequestsCount,
+                  onApproveGoal: () => _goalActions.approveGoalDirectly(
+                    context: context,
+                    currentChildName: currentChildName,
+                    goalTitle: goalTitle,
+                    targetPoints: targetPoints,
+                  ),
+                  onEditGoal: () => _goalActions.showEditGoalDialog(
+                    context: context,
+                    currentChildName: currentChildName,
+                    currentTitle: goalTitle,
+                    currentTarget: targetPoints,
+                    currentPoints: currentPoints,
+                    isPendingApproval: goalStatus == 'pending',
+                  ),
+                  onRejectGoal: () => _goalActions.rejectGoal(
+                    context: context,
+                    currentChildName: currentChildName,
+                    goalTitle: goalTitle,
+                    targetPoints: targetPoints,
+                  ),
+                  onFinishGoalEarly: () => _goalActions.completeGoalEarly(
+                    context: context,
+                    currentChildName: currentChildName,
+                    goalTitle: goalTitle,
+                    currentPoints: currentPoints,
+                    targetPoints: targetPoints,
+                  ),
+                  onOpenTasksPressed: () =>
+                      _openTasksManagementScreen(currentChildName),
+                  onOpenHistoryPressed: () =>
+                      _openTasksHistoryScreen(currentChildName),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

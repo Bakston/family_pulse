@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../child/screens/child_panel_screen.dart';
+import '../../core/app_theme.dart';
+import '../../core/services/app_log_service.dart';
 import '../../core/services/parent_security_service.dart';
 import '../../parent/screens/parent_lock_screen.dart';
 import '../../parent/screens/parent_panel_screen.dart';
@@ -30,51 +32,73 @@ class _InitialSessionWrapperState extends State<InitialSessionWrapper> {
   }
 
   Future<void> _checkSession() async {
-    final prefs = await SharedPreferences.getInstance();
-    var userType = prefs.getString('user_type');
-    var userUid = prefs.getString('user_uid');
-    final hasPin = await ParentSecurityService.hasPin();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      var userType = prefs.getString('user_type')?.trim();
+      var userUid = prefs.getString('user_uid')?.trim();
+      final hasPin = await ParentSecurityService.hasPin();
 
-    if (userType == 'parent' &&
-        (userUid == null || userUid.isEmpty) &&
-        !hasPin &&
-        FirebaseAuth.instance.currentUser == null) {
-      userType = null;
-      userUid = null;
+      // Если анонимная/Firebase-сессия отсутствует и нет PIN-кода — не оставляем «пустой» режим родителя
+      if (userType == 'parent' &&
+          (userUid == null || userUid.isEmpty) &&
+          !hasPin &&
+          FirebaseAuth.instance.currentUser == null) {
+        userType = null;
+        userUid = null;
+      }
+
+      if ((userType == null || userType.isEmpty) &&
+          userUid != null &&
+          userUid.isNotEmpty) {
+        userType = 'parent';
+      }
+
+      final childId = (prefs.getString('saved_child_id') ??
+              prefs.getString('child_id'))
+          ?.trim();
+      final childName =
+          (prefs.getString('saved_child_name') ?? 'Ребёнок').trim();
+
+      if (!mounted) return;
+      setState(() {
+        _userType = userType;
+        _userUid = userUid;
+        _childId = childId;
+        _childName = childName.isEmpty ? 'Ребёнок' : childName;
+        _hasParentSecurity = hasPin;
+        _isLoading = false;
+      });
+    } catch (e, st) {
+      AppLogService.error('SESSION_CHECK', 'Ошибка проверки сессии: $e', st);
+      if (!mounted) return;
+      setState(() {
+        _userType = null;
+        _userUid = null;
+        _childId = null;
+        _hasParentSecurity = false;
+        _isLoading = false;
+      });
     }
-
-    if ((userType == null || userType.isEmpty) &&
-        userUid != null &&
-        userUid.isNotEmpty) {
-      userType = 'parent';
-    }
-
-    final childId =
-        prefs.getString('saved_child_id') ?? prefs.getString('child_id');
-    final childName = prefs.getString('saved_child_name') ?? 'Ребёнок';
-
-    if (!mounted) return;
-    setState(() {
-      _userType = userType;
-      _userUid = userUid;
-      _childId = childId;
-      _childName = childName;
-      _hasParentSecurity = hasPin;
-      _isLoading = false;
-    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
     if (_isLoading) {
-      return const Scaffold(
-        backgroundColor: Colors.black,
-        body: Center(child: CircularProgressIndicator()),
+      return Scaffold(
+        backgroundColor: isDark ? AppTheme.darkBackground : Colors.black,
+        body: Center(
+          child: CircularProgressIndicator(
+            color: theme.colorScheme.primary,
+          ),
+        ),
       );
     }
 
-    if (_userType == 'parent' &&
-        ((_userUid != null && _userUid!.isNotEmpty) || _hasParentSecurity)) {
+    final hasParentUid = _userUid != null && _userUid!.isNotEmpty;
+    if (_userType == 'parent' && (hasParentUid || _hasParentSecurity)) {
       if (ParentSecurityService.isSessionUnlocked) {
         return const ParentPanelScreen();
       }

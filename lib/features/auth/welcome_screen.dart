@@ -1,6 +1,6 @@
+import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:firebase_database/firebase_database.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_theme.dart';
@@ -9,15 +9,11 @@ import '../../parent/screens/parent_panel_screen.dart';
 import '../../child/screens/child_join_screen.dart';
 import '../../features/widgets/family_calendar_widget.dart';
 
-// Глобальные дизайн-константы в стиле стекломорфизма
-const Color parentGlassPanel = Color(0x33FFFFFF);
-const Color parentTextPrimary = Colors.white;
-
 void _hideAndroidNavigationBar() {
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
 }
 
-/// Обёртка с фирменным фоном для стартовых экранов
+/// Обёртка с фоном текущей темы для стартовых экранов (без картинок)
 class AppBackgroundWrapper extends StatelessWidget {
   final Widget child;
   final PreferredSizeWidget? appBar;
@@ -26,31 +22,20 @@ class AppBackgroundWrapper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: Image.asset(
-            AppTheme.parentBackgroundAsset,
-            fit: BoxFit.cover,
-            alignment: Alignment.center,
-          ),
-        ),
-        Positioned.fill(
-          child: Container(
-            color: Colors.black.withValues(alpha: 0.45),
-          ),
-        ),
-        Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: appBar,
-          body: SafeArea(child: child),
-        ),
-      ],
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final bgColor =
+        isDark ? AppTheme.darkBackground : AppTheme.parentBackground;
+
+    return Scaffold(
+      backgroundColor: bgColor,
+      appBar: appBar,
+      body: SafeArea(child: child),
     );
   }
 }
 
-/// Экран выбора режима: отступы по 100px от верхнего и нижнего краёв, в центре — «РЕБЁНОК» и «РОДИТЕЛЬ»
+/// Экран выбора режима: «РЕБЁНОК» и «РОДИТЕЛЬ»
 class RoleSelectionScreen extends StatefulWidget {
   const RoleSelectionScreen({super.key});
 
@@ -80,17 +65,24 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen>
     }
   }
 
-  ButtonStyle _roleButtonStyle() {
+  ButtonStyle _roleButtonStyle(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
     return ElevatedButton.styleFrom(
       minimumSize: const Size(240, 64),
       padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
-      backgroundColor: parentGlassPanel,
-      foregroundColor: parentTextPrimary,
+      backgroundColor:
+          isDark ? AppTheme.darkButtonFill : AppTheme.lightButtonFill,
+      foregroundColor:
+          isDark ? AppTheme.darkButtonText : AppTheme.lightButtonText,
+      elevation: 0,
+      shadowColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(32),
+        borderRadius: AppTheme.pillRadius,
         side: BorderSide(
-          color: Colors.white.withValues(alpha: 0.35),
-          width: 1.5,
+          color: isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder,
+          width: 1.2,
         ),
       ),
     );
@@ -98,6 +90,10 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen>
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final fgColor = isDark ? AppTheme.darkButtonText : AppTheme.lightButtonText;
+
     return AppBackgroundWrapper(
       child: SizedBox.expand(
         child: Padding(
@@ -107,18 +103,14 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen>
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               ElevatedButton.icon(
-                style: _roleButtonStyle(),
-                icon: const Icon(
-                  Icons.child_care,
-                  size: 28,
-                  color: parentTextPrimary,
-                ),
-                label: const Text(
+                style: _roleButtonStyle(context),
+                icon: Icon(Icons.child_care, size: 28, color: fgColor),
+                label: Text(
                   'РЕБЁНОК',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: parentTextPrimary,
+                    color: fgColor,
                   ),
                 ),
                 onPressed: () {
@@ -131,18 +123,14 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen>
                 },
               ),
               ElevatedButton.icon(
-                style: _roleButtonStyle(),
-                icon: const Icon(
-                  Icons.admin_panel_settings,
-                  size: 28,
-                  color: parentTextPrimary,
-                ),
-                label: const Text(
+                style: _roleButtonStyle(context),
+                icon: Icon(Icons.admin_panel_settings, size: 28, color: fgColor),
+                label: Text(
                   'РОДИТЕЛЬ',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: parentTextPrimary,
+                    color: fgColor,
                   ),
                 ),
                 onPressed: () {
@@ -266,24 +254,34 @@ class _PasswordLoginScreenState extends State<PasswordLoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final surfaceColor =
+        isDark ? AppTheme.darkSurface : AppTheme.parentSurface;
+    final borderColor =
+        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
+    final textPrimary =
+        isDark ? AppTheme.darkTextPrimary : AppTheme.parentTextPrimary;
+
     return AppBackgroundWrapper(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        title: const Text(
+        iconTheme: IconThemeData(color: textPrimary),
+        title: Text(
           'Авторизация',
-          style: TextStyle(color: parentTextPrimary),
+          style: TextStyle(color: textPrimary),
         ),
       ),
       child: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
           child: Card(
-            elevation: 8,
-            color: Colors.white.withValues(alpha: 0.92),
+            elevation: 0,
+            color: surfaceColor,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(30),
+              side: BorderSide(color: borderColor, width: 1),
             ),
             child: Padding(
               padding: const EdgeInsets.all(20.0),
@@ -293,13 +291,13 @@ class _PasswordLoginScreenState extends State<PasswordLoginScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
+                    Text(
                       'Вход в аккаунт',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
-                        color: Colors.black87,
+                        color: textPrimary,
                       ),
                     ),
                     const SizedBox(height: 20),
@@ -330,13 +328,11 @@ class _PasswordLoginScreenState extends State<PasswordLoginScreen> {
                           (v == null || v.trim().isEmpty) ? 'Введите пароль' : null,
                     ),
                     const SizedBox(height: 28),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
+                    FilledButton(
+                      style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(56),
-                        backgroundColor: Colors.blue.shade700,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(30),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppTheme.pillRadius,
                         ),
                       ),
                       onPressed: _isLoading ? null : _loginWithCredentials,
@@ -467,24 +463,36 @@ class _ParentRegistrationScreenState extends State<ParentRegistrationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final surfaceColor =
+        isDark ? AppTheme.darkSurface : AppTheme.parentSurface;
+    final borderColor =
+        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
+    final textPrimary =
+        isDark ? AppTheme.darkTextPrimary : AppTheme.parentTextPrimary;
+    final textSecondary =
+        isDark ? AppTheme.darkTextSecondary : AppTheme.parentTextSecondary;
+
     return AppBackgroundWrapper(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        title: const Text(
+        iconTheme: IconThemeData(color: textPrimary),
+        title: Text(
           'Анкета родителя',
-          style: TextStyle(color: parentTextPrimary),
+          style: TextStyle(color: textPrimary),
         ),
       ),
       child: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(12.0),
           child: Card(
-            elevation: 8,
-            color: Colors.white.withValues(alpha: 0.92),
+            elevation: 0,
+            color: surfaceColor,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(30),
+              side: BorderSide(color: borderColor, width: 1),
             ),
             child: Padding(
               padding: const EdgeInsets.all(20.0),
@@ -494,13 +502,13 @@ class _ParentRegistrationScreenState extends State<ParentRegistrationScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
+                    Text(
                       'Создание профиля',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
-                        color: Colors.black87,
+                        color: textPrimary,
                       ),
                     ),
                     const SizedBox(height: 20),
@@ -562,8 +570,8 @@ class _ParentRegistrationScreenState extends State<ParentRegistrationScreen> {
                           style: TextStyle(
                             fontSize: 16,
                             color: _selectedBirthDate == null
-                                ? Colors.grey.shade600
-                                : Colors.black87,
+                                ? textSecondary
+                                : textPrimary,
                           ),
                         ),
                       ),
@@ -571,13 +579,11 @@ class _ParentRegistrationScreenState extends State<ParentRegistrationScreen> {
                     const SizedBox(height: 24),
 
                     // Кнопка СОЗДАТЬ
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
+                    FilledButton(
+                      style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(54),
-                        backgroundColor: Colors.blue.shade700,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(30),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppTheme.pillRadius,
                         ),
                       ),
                       onPressed: _isSaving ? null : _createParentProfile,
@@ -604,11 +610,6 @@ class _ParentRegistrationScreenState extends State<ParentRegistrationScreen> {
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size.fromHeight(50),
-                        foregroundColor: Colors.blue.shade800,
-                        side: BorderSide(color: Colors.blue.shade700),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(30),
-                        ),
                       ),
                       icon: const Icon(Icons.login, size: 20),
                       label: const Text(
@@ -635,12 +636,12 @@ class _ParentRegistrationScreenState extends State<ParentRegistrationScreen> {
                     // Кнопка ОТМЕНА
                     TextButton(
                       onPressed: _isSaving ? null : () => Navigator.pop(context),
-                      child: const Text(
+                      child: Text(
                         'ОТМЕНА',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: Colors.black54,
+                          color: textSecondary,
                         ),
                       ),
                     ),

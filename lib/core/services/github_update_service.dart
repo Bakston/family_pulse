@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -241,8 +241,7 @@ class GithubUpdateService {
           final int currentSize = fileExists ? await apkFile.length() : 0;
           final int effectiveTotal =
               expectedTotal > 0 ? expectedTotal : assetSizeBytes;
-          final bool readyToInstall =
-              isCompleted &&
+          final bool readyToInstall = isCompleted &&
               fileExists &&
               currentSize > 0 &&
               (effectiveTotal <= 0 || currentSize == effectiveTotal);
@@ -340,11 +339,16 @@ class GithubUpdateService {
   }) {
     bool showDetails = false;
     final String sizeLabel = _formatSizeMb(sizeBytes);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color borderColor =
+        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.grey.shade900,
+      backgroundColor: colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -361,18 +365,18 @@ class GithubUpdateService {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Colors.white24,
+                      color: borderColor,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Доступно обновление',
                   style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                    color: colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -380,31 +384,26 @@ class GithubUpdateService {
                   hasPartialFile
                       ? 'Найдена незавершённая загрузка версии $version. Продолжить скачивание в фоне? Вы сможете пользоваться приложением.'
                       : 'Чтобы использовать актуальные функции, установите последнюю версию. Во время скачивания вы по-прежнему сможете пользоваться приложением.',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
-                    color: Colors.white70,
+                    color: theme.textTheme.bodyMedium?.color,
                     height: 1.35,
                   ),
                 ),
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Image.asset(
-                        AppTheme.parentBackgroundAsset,
-                        width: 48,
-                        height: 48,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => Container(
-                          width: 48,
-                          height: 48,
-                          color: Colors.blue.shade800,
-                          child: const Icon(
-                            Icons.system_update,
-                            color: Colors.white,
-                          ),
-                        ),
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: colorScheme.primary.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: borderColor),
+                      ),
+                      child: Icon(
+                        Icons.system_update_rounded,
+                        color: colorScheme.primary,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -412,12 +411,12 @@ class GithubUpdateService {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'FamilyPulse',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
-                              color: Colors.white,
+                              color: colorScheme.onSurface,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -425,9 +424,9 @@ class GithubUpdateService {
                             sizeLabel.isNotEmpty
                                 ? 'Версия $version • $sizeLabel'
                                 : 'Версия $version',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
-                              color: Colors.white60,
+                              color: theme.textTheme.bodyMedium?.color,
                             ),
                           ),
                         ],
@@ -444,19 +443,19 @@ class GithubUpdateService {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
+                        Text(
                           'Что нового',
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: Colors.white,
+                            color: colorScheme.onSurface,
                           ),
                         ),
                         Icon(
                           showDetails
                               ? Icons.keyboard_arrow_up
                               : Icons.keyboard_arrow_down,
-                          color: Colors.white70,
+                          color: theme.textTheme.bodyMedium?.color,
                         ),
                       ],
                     ),
@@ -469,17 +468,20 @@ class GithubUpdateService {
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.06),
+                      color: isDark
+                          ? AppTheme.darkSurfaceElevated
+                          : AppTheme.lightButtonFill,
                       borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: borderColor),
                     ),
                     child: SingleChildScrollView(
                       child: Text(
                         releaseNotes.isNotEmpty
                             ? releaseNotes
                             : 'Улучшения стабильности, безопасности сессии и работы обновлений.',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
-                          color: Colors.white70,
+                          color: theme.textTheme.bodyMedium?.color,
                           height: 1.4,
                         ),
                       ),
@@ -493,11 +495,6 @@ class GithubUpdateService {
                       child: OutlinedButton(
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size.fromHeight(48),
-                          foregroundColor: Colors.white,
-                          side: const BorderSide(color: Colors.white24),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24),
-                          ),
                         ),
                         onPressed: () {
                           setSheetState(() => showDetails = !showDetails);
@@ -507,14 +504,9 @@ class GithubUpdateService {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
                           minimumSize: const Size.fromHeight(48),
-                          backgroundColor: Colors.blue.shade300,
-                          foregroundColor: Colors.black87,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24),
-                          ),
                         ),
                         onPressed: () {
                           Navigator.pop(sheetContext);
@@ -553,9 +545,15 @@ class GithubUpdateService {
     _isInstallSheetOpen = true;
     _lastPromptedInstallVersion = version;
 
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color borderColor =
+        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
+
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.grey.shade900,
+      backgroundColor: colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -571,38 +569,33 @@ class GithubUpdateService {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.white24,
+                    color: borderColor,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Обновление загружено',
                 style: TextStyle(
                   fontSize: 28,
                   fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                  color: colorScheme.onSurface,
                   height: 1.15,
                 ),
               ),
               const SizedBox(height: 10),
               Text(
                 'Версия $version скачана и готова к установке. Нажмите «Установить», чтобы обновиться.',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 15,
-                  color: Colors.white70,
+                  color: theme.textTheme.bodyMedium?.color,
                 ),
               ),
               const SizedBox(height: 24),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
+              FilledButton(
+                style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(54),
-                  backgroundColor: Colors.grey.shade200,
-                  foregroundColor: Colors.black87,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(27),
-                  ),
                 ),
                 onPressed: () {
                   Navigator.pop(sheetContext);
@@ -667,9 +660,8 @@ class GithubUpdateService {
       if (streamedResponse.statusCode == 200 ||
           streamedResponse.statusCode == 206) {
         final int contentLength = streamedResponse.contentLength ?? -1;
-        final int totalBytes = contentLength > 0
-            ? existingBytes + contentLength
-            : -1;
+        final int totalBytes =
+            contentLength > 0 ? existingBytes + contentLength : -1;
         if (totalBytes > 0) {
           await prefs.setInt(_prefTotalBytesKey, totalBytes);
         }

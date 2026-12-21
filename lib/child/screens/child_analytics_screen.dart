@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_theme.dart';
-import '../../core/services/analytics_models.dart';
+import '../../core/models/analytics_models.dart';
 import '../../core/services/analytics_service.dart';
 import '../../features/widgets/family_calendar_widget.dart';
 
@@ -139,77 +139,78 @@ class _ChildAnalyticsScreenState extends State<ChildAnalyticsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final colorScheme = theme.colorScheme;
+
     final titleText = widget.childName.trim().isNotEmpty
         ? 'Аналитика • ${widget.childName}'
         : 'Аналитика';
 
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: Image.asset(
-            AppTheme.parentBackgroundAsset,
-            fit: BoxFit.cover,
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppBar(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        iconTheme: IconThemeData(color: colorScheme.onSurface),
+        title: Text(
+          titleText,
+          style: TextStyle(
+            fontFamily: AppTheme.fontFamily,
+            color: colorScheme.onSurface,
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
           ),
         ),
-        Positioned.fill(
-          child: Container(color: Colors.black.withValues(alpha: 0.45)),
-        ),
-        Scaffold(
-          backgroundColor: Colors.transparent,
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            iconTheme: const IconThemeData(color: Colors.white),
-            title: Text(
-              titleText,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
+        actions: [
+          IconButton(
+            tooltip: 'Выбрать даты',
+            onPressed: _isLoading ? null : _pickCustomRange,
+            icon: const Icon(Icons.calendar_month_rounded),
+          ),
+          IconButton(
+            tooltip: 'Обновить',
+            onPressed: _isLoading ? null : _loadReport,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            _buildPeriodBar(context, isDark),
+            Expanded(
+              child: _isLoading
+                  ? Center(
+                      child: CircularProgressIndicator(
+                        color: colorScheme.primary,
+                      ),
+                    )
+                  : _report == null
+                      ? _buildEmptyState(context, isDark)
+                      : _buildReportContent(_report!, isDark),
             ),
-            actions: [
-              IconButton(
-                tooltip: 'Выбрать даты',
-                onPressed: _isLoading ? null : _pickCustomRange,
-                icon: const Icon(Icons.calendar_month_rounded),
-              ),
-              IconButton(
-                tooltip: 'Обновить',
-                onPressed: _isLoading ? null : _loadReport,
-                icon: const Icon(Icons.refresh_rounded),
-              ),
-            ],
-          ),
-          body: SafeArea(
-            child: Column(
-              children: [
-                _buildPeriodBar(),
-                Expanded(
-                  child: _isLoading
-                      ? const Center(
-                          child: CircularProgressIndicator(color: Colors.white),
-                        )
-                      : _report == null
-                          ? _buildEmptyState()
-                          : _buildReportContent(_report!),
-                ),
-              ],
-            ),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 
-  Widget _buildPeriodBar() {
+  Widget _buildPeriodBar(BuildContext context, bool isDark) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final borderColor =
+        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.92),
-          borderRadius: BorderRadius.circular(16),
+          color: colorScheme.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: borderColor, width: 1),
         ),
         child: Column(
           children: [
@@ -246,25 +247,25 @@ class _ChildAnalyticsScreenState extends State<ChildAnalyticsScreen> {
             ),
             const SizedBox(height: 8),
             InkWell(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(999),
               onTap: _pickCustomRange,
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
                       Icons.date_range_rounded,
                       size: 16,
-                      color: Colors.blue.shade700,
+                      color: colorScheme.primary,
                     ),
                     const SizedBox(width: 6),
                     Text(
                       '${_formatDate(_startDate)} — ${_formatDate(_endDate)}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: Colors.black87,
+                        color: colorScheme.onSurface,
                       ),
                     ),
                   ],
@@ -277,36 +278,50 @@ class _ChildAnalyticsScreenState extends State<ChildAnalyticsScreen> {
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(BuildContext context, bool isDark) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final borderColor =
+        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
+
     return Center(
       child: Container(
         margin: const EdgeInsets.all(24),
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.92),
-          borderRadius: BorderRadius.circular(18),
+          color: colorScheme.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: borderColor, width: 1),
         ),
-        child: const Text(
+        child: Text(
           'За выбранный период данных пока нет',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 15, color: Colors.black87),
+          style: TextStyle(fontSize: 15, color: colorScheme.onSurface),
         ),
       ),
     );
   }
 
-  Widget _buildReportContent(ChildAnalyticsReport report) {
+  Widget _buildReportContent(ChildAnalyticsReport report, bool isDark) {
     final st = report.screenTime;
     final tasks = report.tasks;
     final sched = report.schedules;
     final geo = report.geofences;
+
+    final blueAccent =
+        isDark ? AppTheme.darkPrimaryAccent : const Color(0xFF2563EB);
+    final greenAccent = isDark ? const Color(0xFF4ADE80) : AppTheme.successColor;
+    final indigoAccent =
+        isDark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5);
+    final tealAccent =
+        isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0F766E);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
       children: [
         _SectionCard(
           icon: Icons.hourglass_bottom_rounded,
-          iconColor: Colors.blue.shade700,
+          iconColor: blueAccent,
           title: 'Экранное время и приложения',
           subtitle: _formatDelta(st.deltaPercentVsPrevious),
           rows: [
@@ -334,7 +349,7 @@ class _ChildAnalyticsScreenState extends State<ChildAnalyticsScreen> {
         const SizedBox(height: 12),
         _SectionCard(
           icon: Icons.task_alt_rounded,
-          iconColor: Colors.green.shade700,
+          iconColor: greenAccent,
           title: 'Поручения',
           subtitle: tasks.deltaRateVsPrevious == null
               ? 'Выполнение: ${tasks.completionRatePercent.round()}%'
@@ -357,7 +372,7 @@ class _ChildAnalyticsScreenState extends State<ChildAnalyticsScreen> {
         const SizedBox(height: 12),
         _SectionCard(
           icon: Icons.schedule_rounded,
-          iconColor: Colors.indigo.shade700,
+          iconColor: indigoAccent,
           title: 'Расписания и сценарии',
           subtitle: 'Соблюдение режима: ${sched.compliancePercent.round()}%',
           rows: [
@@ -378,9 +393,10 @@ class _ChildAnalyticsScreenState extends State<ChildAnalyticsScreen> {
         const SizedBox(height: 12),
         _SectionCard(
           icon: Icons.location_on_rounded,
-          iconColor: Colors.teal.shade700,
+          iconColor: tealAccent,
           title: 'Геозоны и перемещения',
-          subtitle: 'Пройдено за период: ${_formatDistance(geo.totalDistanceMeters)}',
+          subtitle:
+              'Пройдено за период: ${_formatDistance(geo.totalDistanceMeters)}',
           rows: [
             _MetricLine(
               label: 'Время в геозонах',
@@ -414,10 +430,21 @@ class _SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final colorScheme = theme.colorScheme;
+    final borderColor =
+        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
+    final subtitleColor =
+        isDark ? AppTheme.darkTextSecondary : AppTheme.parentTextSecondary;
+
     return Card(
-      elevation: 4,
-      color: Colors.white.withValues(alpha: 0.92),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      elevation: 0,
+      color: colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: borderColor, width: 1),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -433,17 +460,17 @@ class _SectionCard extends StatelessWidget {
                     children: [
                       Text(
                         title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
-                          color: Colors.black87,
+                          color: colorScheme.onSurface,
                         ),
                       ),
                       Text(
                         subtitle,
                         style: TextStyle(
                           fontSize: 12.5,
-                          color: Colors.grey.shade700,
+                          color: subtitleColor,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -452,7 +479,7 @@ class _SectionCard extends StatelessWidget {
                 ),
               ],
             ),
-            const Divider(height: 18),
+            Divider(height: 18, color: theme.dividerColor),
             ...rows.map(
               (r) => Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -462,19 +489,19 @@ class _SectionCard extends StatelessWidget {
                     Flexible(
                       child: Text(
                         r.label,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
-                          color: Colors.black87,
+                          color: colorScheme.onSurface,
                         ),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Text(
                       r.value,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: Colors.black87,
+                        color: colorScheme.onSurface,
                       ),
                     ),
                   ],
