@@ -1,17 +1,41 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../core/app_theme.dart';
 import 'family_members_card.dart';
 import 'family_protection_card.dart';
 import 'user_avatar_widget.dart';
 
 class ParentInfoSheets {
+  static Widget _dragHandle(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Container(
+        width: 40,
+        height: 4,
+        decoration: BoxDecoration(
+          color: theme.dividerColor,
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
+    );
+  }
+
   static void showProtectionDetails(
     BuildContext context,
     FamilyProtectionReport report,
   ) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final textSecondary =
+        isDark ? AppTheme.darkTextSecondary : AppTheme.parentTextSecondary;
+    final percentColor = report.percent >= 80
+        ? AppTheme.successColor
+        : AppTheme.warningColor;
+
     showModalBottomSheet(
       context: context,
+      backgroundColor: theme.colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -22,16 +46,7 @@ class ParentInfoSheets {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
+              _dragHandle(context),
               const SizedBox(height: 12),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -45,17 +60,15 @@ class ParentInfoSheets {
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
-                      color: report.percent >= 80
-                          ? Colors.green.shade700
-                          : Colors.orange.shade800,
+                      color: percentColor,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 4),
-              const Text(
+              Text(
                 'Показатель рассчитывается автоматически по состоянию привязанных устройств:',
-                style: TextStyle(fontSize: 12, color: Colors.black54),
+                style: TextStyle(fontSize: 12, color: textSecondary),
               ),
               const Divider(height: 20),
               ...report.criteria.map(
@@ -68,7 +81,9 @@ class ParentInfoSheets {
                         c.isCompleted
                             ? Icons.check_circle_rounded
                             : Icons.radio_button_unchecked_rounded,
-                        color: c.isCompleted ? Colors.green : Colors.orange,
+                        color: c.isCompleted
+                            ? AppTheme.successColor
+                            : AppTheme.warningColor,
                         size: 22,
                       ),
                       const SizedBox(width: 10),
@@ -85,9 +100,9 @@ class ParentInfoSheets {
                             ),
                             Text(
                               c.subtitle,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: Colors.black54,
+                                color: textSecondary,
                               ),
                             ),
                           ],
@@ -99,8 +114,8 @@ class ParentInfoSheets {
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                           color: c.isCompleted
-                              ? Colors.green.shade700
-                              : Colors.grey,
+                              ? AppTheme.successColor
+                              : textSecondary,
                         ),
                       ),
                     ],
@@ -115,9 +130,15 @@ class ParentInfoSheets {
   }
 
   static void showPrivacyPolicy(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final bodyColor =
+        isDark ? AppTheme.darkTextPrimary : AppTheme.parentTextPrimary;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      backgroundColor: theme.colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -131,22 +152,16 @@ class ParentInfoSheets {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
+              _dragHandle(context),
               const SizedBox(height: 12),
-              const Row(
+              Row(
                 children: [
-                  Icon(Icons.privacy_tip_rounded, color: Colors.teal),
-                  SizedBox(width: 10),
-                  Expanded(
+                  Icon(
+                    Icons.privacy_tip_rounded,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
                     child: Text(
                       'Политика конфиденциальности',
                       style: TextStyle(
@@ -161,54 +176,54 @@ class ParentInfoSheets {
               Expanded(
                 child: ListView(
                   controller: scrollController,
-                  children: const [
-                    Text(
+                  children: [
+                    const Text(
                       '1. Какие данные обрабатывает FamilyPulse',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                       ),
                     ),
-                    SizedBox(height: 4),
+                    const SizedBox(height: 4),
                     Text(
                       'Приложение обрабатывает только данные, необходимые для семейной безопасности и родительского контроля: координаты устройства ребёнка (включая фоновый режим), список установленных приложений и время их использования, уровень заряда батареи, а также имена, роли и аватары членов семьи.',
                       style: TextStyle(
                         fontSize: 13,
-                        color: Colors.black87,
+                        color: bodyColor,
                         height: 1.4,
                       ),
                     ),
-                    SizedBox(height: 14),
-                    Text(
+                    const SizedBox(height: 14),
+                    const Text(
                       '2. Доступ и защита информации',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                       ),
                     ),
-                    SizedBox(height: 4),
+                    const SizedBox(height: 4),
                     Text(
                       'Все данные привязаны исключительно к вашей семейной группе и передаются по защищённому протоколу. Информация не передаётся третьим лицам и не используется в рекламных целях.',
                       style: TextStyle(
                         fontSize: 13,
-                        color: Colors.black87,
+                        color: bodyColor,
                         height: 1.4,
                       ),
                     ),
-                    SizedBox(height: 14),
-                    Text(
+                    const SizedBox(height: 14),
+                    const Text(
                       '3. Удаление данных и управление',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                       ),
                     ),
-                    SizedBox(height: 4),
+                    const SizedBox(height: 4),
                     Text(
                       'История маршрутов автоматически очищается через 14 дней. Родитель может в любой момент отвязать устройство ребёнка или удалить данные профиля в настройках.',
                       style: TextStyle(
                         fontSize: 13,
-                        color: Colors.black87,
+                        color: bodyColor,
                         height: 1.4,
                       ),
                     ),
@@ -233,8 +248,16 @@ class ParentInfoSheets {
     } catch (_) {}
 
     if (!context.mounted) return;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final textSecondary =
+        isDark ? AppTheme.darkTextSecondary : AppTheme.parentTextSecondary;
+    final bodyColor =
+        isDark ? AppTheme.darkTextPrimary : AppTheme.parentTextPrimary;
+
     showModalBottomSheet(
       context: context,
+      backgroundColor: theme.colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -245,28 +268,19 @@ class ParentInfoSheets {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
+              _dragHandle(context),
               const SizedBox(height: 14),
               Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: Colors.indigo.shade50,
+                      color: theme.colorScheme.primary.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Icon(
                       Icons.shield_moon_rounded,
-                      color: Colors.indigo.shade700,
+                      color: theme.colorScheme.primary,
                       size: 28,
                     ),
                   ),
@@ -283,9 +297,9 @@ class ParentInfoSheets {
                       ),
                       Text(
                         'Версия: $versionText',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
-                          color: Colors.black54,
+                          color: textSecondary,
                         ),
                       ),
                     ],
@@ -293,11 +307,11 @@ class ParentInfoSheets {
                 ],
               ),
               const SizedBox(height: 14),
-              const Text(
+              Text(
                 'Семейный лаунчер, геолокация, контроль экранного времени и система мотивации для детей и родителей.',
                 style: TextStyle(
                   fontSize: 13.5,
-                  color: Colors.black87,
+                  color: bodyColor,
                   height: 1.4,
                 ),
               ),
@@ -321,9 +335,17 @@ class ParentInfoSheets {
   }
 
   static void showTariffs(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final elevatedSurface =
+        isDark ? AppTheme.darkSurfaceElevated : theme.colorScheme.surface;
+    final borderColor =
+        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      backgroundColor: theme.colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -334,22 +356,16 @@ class ParentInfoSheets {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
+              _dragHandle(context),
               const SizedBox(height: 14),
-              const Row(
+              Row(
                 children: [
-                  Icon(Icons.workspace_premium_rounded, color: Colors.amber),
-                  SizedBox(width: 8),
-                  Text(
+                  Icon(
+                    Icons.workspace_premium_rounded,
+                    color: AppTheme.warningColor,
+                  ),
+                  const SizedBox(width: 8),
+                  const Text(
                     'Тарифы FamilyPulse',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
@@ -360,9 +376,11 @@ class ParentInfoSheets {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: Colors.green.shade50,
+                  color: AppTheme.successColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.green.shade300),
+                  border: Border.all(
+                    color: AppTheme.successColor.withValues(alpha: 0.55),
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -381,7 +399,7 @@ class ParentInfoSheets {
                           '0 ₽ / мес',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            color: Colors.green.shade800,
+                            color: AppTheme.successColor,
                           ),
                         ),
                       ],
@@ -401,9 +419,9 @@ class ParentInfoSheets {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: Colors.indigo.shade50,
+                  color: elevatedSurface,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.indigo.shade200),
+                  border: Border.all(color: borderColor),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -423,7 +441,7 @@ class ParentInfoSheets {
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 12,
-                            color: Colors.indigo.shade700,
+                            color: theme.colorScheme.primary,
                           ),
                         ),
                       ],
@@ -450,10 +468,13 @@ class ParentInfoSheets {
     required VoidCallback onGenerateQr,
     required VoidCallback onScanQr,
   }) {
+    final theme = Theme.of(context);
+
     showModalBottomSheet(
       context: context,
+      backgroundColor: theme.colorScheme.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetContext) => SafeArea(
         child: Padding(
@@ -462,19 +483,19 @@ class ParentInfoSheets {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              _dragHandle(context),
+              const SizedBox(height: 12),
               const Text(
                 'Добавить второго члена семьи',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 16),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(60),
-                  backgroundColor: Colors.blue.shade700,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(30),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(56),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: AppTheme.pillRadius,
                   ),
                 ),
                 icon: const Icon(Icons.qr_code),
@@ -485,13 +506,11 @@ class ParentInfoSheets {
                 },
               ),
               const SizedBox(height: 12),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(60),
-                  backgroundColor: Colors.green.shade700,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(30),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(56),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: AppTheme.pillRadius,
                   ),
                 ),
                 icon: const Icon(Icons.qr_code_scanner),
@@ -509,9 +528,14 @@ class ParentInfoSheets {
   }
 
   static void showMemberInfo(BuildContext context, FamilyMemberInfo info) {
+    final theme = Theme.of(context);
+    final accent = info.isMe ? theme.colorScheme.primary : AppTheme.successColor;
+    final statusColor = info.isOnline ? AppTheme.successColor : AppTheme.errorColor;
+
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        backgroundColor: theme.colorScheme.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
         ),
@@ -521,11 +545,10 @@ class ParentInfoSheets {
               avatarBase64: info.avatarHash,
               radius: 20,
               fallbackIcon: Icons.person,
-              fallbackBackgroundColor:
-                  info.isMe ? Colors.blue.shade50 : Colors.green.shade50,
-              fallbackIconColor: info.isMe ? Colors.blue : Colors.green,
+              fallbackBackgroundColor: accent.withValues(alpha: 0.14),
+              fallbackIconColor: accent,
               borderWidth: 2.5,
-              borderColor: info.isOnline ? Colors.green : Colors.redAccent,
+              borderColor: statusColor,
             ),
             const SizedBox(width: 12),
             Expanded(child: Text('${info.role} ${info.name}')),

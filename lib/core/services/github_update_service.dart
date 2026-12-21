@@ -44,6 +44,13 @@ class GithubUpdateService {
   static const String _prefTotalBytesKey = 'pending_update_total_bytes';
   static const String _prefCompletedKey = 'pending_update_completed';
 
+  static const String _prefLastCheckMsKey = 'last_update_check_ms';
+  static const String _prefLastCheckAppVerKey = 'last_update_check_app_version';
+  static const String _prefRateLimitUntilMsKey = 'update_rate_limit_until_ms';
+
+  static const Duration _autoCheckInterval = Duration(hours: 24);
+  static const Duration _rateLimitBackoff = Duration(hours: 6);
+
   static const String _logTag = 'GithubUpdate';
 
   static final ValueNotifier<UpdateActivityState> activityNotifier =
@@ -53,6 +60,7 @@ class GithubUpdateService {
   static String? _lastPromptedInstallVersion;
   static BuildContext? _latestContext;
   static bool _isInstallSheetOpen = false;
+  static Future<void>? _checkInFlight;
 
   static void attachContext(BuildContext context) {
     if (context.mounted) {
@@ -133,42 +141,128 @@ class GithubUpdateService {
     return 'Не удалось проверить обновление (HTTP $statusCode)';
   }
 
-  /// Фоновая автопроверка отключена: используется ручная проверка обновлений.
+  static Future<bool> _shouldRunAutoCheck(
+    SharedPreferences prefs,
+    String currentVer,
+    String roleTag,
+  ) async {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final rateLimitUntil = prefs.getInt(_prefRateLimitUntilMsKey) ?? 0;
+    if (nowMs < rateLimitUntil) {
+      final remainingMin = ((rateLimitUntil - nowMs) / 60000).ceil();
+      AppLogService.info(
+        _logTag,
+        '[$roleTag] Автопроверка на паузе из-за rate limit (осталось ~$remainingMin мин)',
+      );
+      return false;
+    }
+
+    final lastAppVer = prefs.getString(_prefLastCheckAppVerKey);
+    if (lastAppVer != null && lastAppVer != currentVer) {
+      AppLogService.info(
+        _logTag,
+        '[$roleTag] Версия приложения изменилась ($lastAppVer -> $currentVer), запускаем проверку',
+      );
+      return true;
+    }
+
+    final lastCheckMs = prefs.getInt(_prefLastCheckMsKey) ?? 0;
+    if (lastCheckMs <= 0) return true;
+
+    final elapsedMs = nowMs - lastCheckMs;
+    if (elapsedMs < _autoCheckInterval.inMilliseconds) {
+      final remainingHours =
+          ((_autoCheckInterval.inMilliseconds - elapsedMs) / 3600000)
+              .toStringAsFixed(1);
+      AppLogService.info(
+        _logTag,
+        '[$roleTag] Автопроверка пропущена (раз в 24ч, до следующей ~$remainingHours ч)',
+      );
+      return false;
+    }
+
+    return true;
+  }
+
+  /// Автоматическая проверка раз в сутки при входе ребёнка в лаунчер.
   static Future<void> runChildAutoUpdateCheck({
     BuildContext? context,
   }) async {
-    if (context != null && context.mounted) {
-      _latestContext = context;
-    }
-    AppLogService.info(
-      _logTag,
-      'Фоновая автопроверка отключена (режим ручной проверки)',
+    await checkForUpdates(
+      context,
+      silent: true,
+      autoDownload: false,
+      force: false,
+      roleTag: 'child_launcher',
     );
   }
 
-  /// Проверка обновлений с GitHub Releases по явному вызову (ручной режим).
+  /// Автоматическая проверка раз в сутки при запуске приложения родителем.
+  static Future<void> runParentAutoUpdateCheck({
+    BuildContext? context,
+  }) async {
+    await checkForUpdates(
+      context,
+      silent: true,
+      autoDownload: false,
+      force: false,
+      roleTag: 'parent_app',
+    );
+  }
+
+  /// Проверка обновлений с GitHub Releases.
+  /// - Автопроверка: silent: true, force: false (раз в 24 часа).
+  /// - Ручная проверка: silent: false, force: true (без ожидания 24 часов).
   static Future<void> checkForUpdates(
     BuildContext? context, {
     bool silent = false,
     bool autoDownload = false,
-  }) async {
+    bool force = false,
+    String roleTag = 'manual',
+  }) {
     if (context != null && context.mounted) {
       _latestContext = context;
     }
 
-    if (silent) {
+    final existing = _checkInFlight;
+    if (existing != null) {
       AppLogService.info(
         _logTag,
-        'Тихая проверка пропущена: включён режим ручной проверки',
+        '[$roleTag] Проверка уже выполняется, ждём текущий запрос',
       );
-      return;
+      return existing;
     }
 
+    final future = _checkForUpdatesInternal(
+      silent: silent,
+      autoDownload: autoDownload,
+      force: force,
+      roleTag: roleTag,
+    );
+    _checkInFlight = future.whenComplete(() => _checkInFlight = null);
+    return future;
+  }
+
+  static Future<void> _checkForUpdatesInternal({
+    required bool silent,
+    required bool autoDownload,
+    required bool force,
+    required String roleTag,
+  }) async {
     final packageInfo = await PackageInfo.fromPlatform();
     final String currentVer = packageInfo.version;
+    final prefs = await SharedPreferences.getInstance();
+
+    if (silent && !force) {
+      final shouldCheck = await _shouldRunAutoCheck(prefs, currentVer, roleTag);
+      if (!shouldCheck) {
+        return;
+      }
+    }
+
     AppLogService.info(
       _logTag,
-      'Ручная проверка обновлений (текущая: $currentVer)',
+      '[$roleTag] ${silent && !force ? "Авто" : "Ручная"} проверка обновлений (текущая: $currentVer)',
     );
 
     final url = Uri.parse(
@@ -187,6 +281,11 @@ class GithubUpdateService {
           .timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        await prefs.setInt(_prefLastCheckMsKey, nowMs);
+        await prefs.setString(_prefLastCheckAppVerKey, currentVer);
+        await prefs.remove(_prefRateLimitUntilMsKey);
+
         final data = jsonDecode(response.body);
         final String latestTag = data['tag_name']?.toString() ?? '';
         final String releaseNotes = (data['body']?.toString() ?? '').trim();
@@ -219,9 +318,8 @@ class GithubUpdateService {
             downloadUrl != null) {
           AppLogService.info(
             _logTag,
-            'Найдена новая версия $cleanLatest (текущая: $cleanCurrent)',
+            '[$roleTag] Найдена новая версия $cleanLatest (текущая: $cleanCurrent)',
           );
-          final prefs = await SharedPreferences.getInstance();
           final savedVer = prefs.getString(_prefVersionKey);
           final isCompleted = prefs.getBool(_prefCompletedKey) ?? false;
           final expectedTotal = prefs.getInt(_prefTotalBytesKey) ?? 0;
@@ -249,22 +347,32 @@ class GithubUpdateService {
           if (readyToInstall) {
             AppLogService.info(
               _logTag,
-              'APK v$cleanLatest готов к установке ($currentSize Б)',
+              '[$roleTag] APK v$cleanLatest готов к установке ($currentSize Б)',
             );
             _openReadyToInstallIfMounted(
               cleanLatest,
               apkFile,
-              onlyOncePerVersion: false,
+              onlyOncePerVersion: silent,
             );
           } else if (_activeDownloadVersion == cleanLatest) {
             AppLogService.info(
               _logTag,
-              'Версия $cleanLatest уже скачивается в фоне',
+              '[$roleTag] Версия $cleanLatest уже скачивается в фоне',
             );
-            _showSnackBarMessage(
-              'Обновление $cleanLatest уже скачивается в фоне',
+            if (!silent) {
+              _showSnackBarMessage(
+                'Обновление $cleanLatest уже скачивается в фоне',
+              );
+            }
+          } else if (autoDownload) {
+            unawaited(
+              _downloadBackground(
+                cleanLatest,
+                downloadUrl,
+                silentErrors: silent,
+              ),
             );
-          } else {
+          } else if (!silent) {
             _openAvailableUpdateIfMounted(
               version: cleanLatest,
               sizeBytes: assetSizeBytes > 0 ? assetSizeBytes : expectedTotal,
@@ -277,21 +385,37 @@ class GithubUpdateService {
           _lastPromptedInstallVersion = null;
           AppLogService.info(
             _logTag,
-            'Установлена актуальная версия ($currentVer)',
+            '[$roleTag] Установлена актуальная версия ($currentVer)',
           );
-          _showSnackBarMessage('У вас установлена самая свежая версия!');
+          if (!silent) {
+            _showSnackBarMessage('У вас установлена самая свежая версия!');
+          }
         }
       } else {
         final msg = _formatHttpErrorMessage(response.statusCode, response.body);
         AppLogService.error(
           _logTag,
-          'HTTP ${response.statusCode}: ${response.body}',
+          '[$roleTag] HTTP ${response.statusCode}: ${response.body}',
         );
-        _showSnackBarMessage(msg);
+        if (response.statusCode == 403 &&
+            response.body.toLowerCase().contains('rate limit')) {
+          final untilMs =
+              DateTime.now().add(_rateLimitBackoff).millisecondsSinceEpoch;
+          await prefs.setInt(_prefRateLimitUntilMsKey, untilMs);
+        }
+        if (!silent) {
+          _showSnackBarMessage(msg);
+        }
       }
     } catch (e, st) {
-      AppLogService.error(_logTag, 'Ошибка проверки обновления: $e', st);
-      _showSnackBarMessage('Ошибка проверки обновления: $e');
+      AppLogService.error(
+        _logTag,
+        '[$roleTag] Ошибка проверки обновления: $e',
+        st,
+      );
+      if (!silent) {
+        _showSnackBarMessage('Ошибка проверки обновления: $e');
+      }
     }
   }
 

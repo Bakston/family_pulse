@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/app_theme.dart';
 import '../../core/services/app_log_service.dart';
 import '../../core/services/privacy_consent_service.dart';
 
@@ -52,6 +53,18 @@ class PrivacyConsentUi {
         status.acceptedVersion!.isNotEmpty &&
         status.acceptedVersion != status.activePolicy.version;
 
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
+    final textPrimary =
+        isDark ? AppTheme.darkTextPrimary : AppTheme.parentTextPrimary;
+    final textSecondary =
+        isDark ? AppTheme.darkTextSecondary : AppTheme.parentTextSecondary;
+    final cardSurface =
+        isDark ? AppTheme.darkSurfaceElevated : AppTheme.parentBackground;
+    final borderColor =
+        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
+
     final result = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -64,20 +77,22 @@ class PrivacyConsentUi {
             return PopScope(
               canPop: false,
               child: AlertDialog(
+                backgroundColor: theme.colorScheme.surface,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(20),
+                  side: BorderSide(color: borderColor),
                 ),
                 title: Row(
                   children: [
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: Colors.teal.withValues(alpha: 0.12),
+                        color: primary.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
                         Icons.privacy_tip_rounded,
-                        color: Colors.teal.shade700,
+                        color: primary,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -86,9 +101,10 @@ class PrivacyConsentUi {
                         isVersionUpdate
                             ? 'Обновилась политика'
                             : 'Политика конфиденциальности',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
+                          color: textPrimary,
                         ),
                       ),
                     ),
@@ -103,9 +119,9 @@ class PrivacyConsentUi {
                         isVersionUpdate
                             ? 'Документ был обновлён. Для продолжения работы в приложении необходимо ознакомиться с актуальной редакцией и подтвердить согласие.'
                             : 'Для работы с Family Pulse необходимо ознакомиться с политикой конфиденциальности и принять её условия.',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13.5,
-                          color: Colors.black87,
+                          color: textPrimary,
                           height: 1.4,
                         ),
                       ),
@@ -114,9 +130,9 @@ class PrivacyConsentUi {
                         width: double.infinity,
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF5F7FA),
+                          color: cardSurface,
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: Colors.grey.shade200),
+                          border: Border.all(color: borderColor),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -124,10 +140,10 @@ class PrivacyConsentUi {
                             Text(
                               'Версия: ${status.activePolicy.version}'
                               '${status.activePolicy.updatedAt.isNotEmpty ? ' • от ${status.activePolicy.updatedAt}' : ''}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.black87,
+                                color: textPrimary,
                               ),
                             ),
                             if (isVersionUpdate) ...[
@@ -136,7 +152,7 @@ class PrivacyConsentUi {
                                 'Ранее принятая версия: ${status.acceptedVersion}',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: Colors.grey.shade700,
+                                  color: textSecondary,
                                 ),
                               ),
                             ],
@@ -144,9 +160,9 @@ class PrivacyConsentUi {
                               const SizedBox(height: 8),
                               Text(
                                 status.activePolicy.summary,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
-                                  color: Colors.black87,
+                                  color: textPrimary,
                                   height: 1.35,
                                 ),
                               ),
@@ -171,15 +187,19 @@ class PrivacyConsentUi {
                         value: isChecked,
                         contentPadding: EdgeInsets.zero,
                         controlAffinity: ListTileControlAffinity.leading,
-                        activeColor: Colors.teal.shade700,
+                        activeColor: primary,
                         onChanged: isSaving
                             ? null
                             : (val) => setDialogState(
                                   () => isChecked = val ?? false,
                                 ),
-                        title: const Text(
+                        title: Text(
                           'Я ознакомился с политикой конфиденциальности и принимаю её условия',
-                          style: TextStyle(fontSize: 12.5, height: 1.3),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.3,
+                            color: textPrimary,
+                          ),
                         ),
                       ),
                     ],
@@ -188,13 +208,11 @@ class PrivacyConsentUi {
                 actions: [
                   SizedBox(
                     width: double.infinity,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.teal.shade700,
-                        foregroundColor: Colors.white,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppTheme.pillRadius,
                         ),
                       ),
                       onPressed: (!isChecked || isSaving)
@@ -211,12 +229,12 @@ class PrivacyConsentUi {
                               }
                             },
                       child: isSaving
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 18,
                               height: 18,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: Colors.white,
+                                color: theme.colorScheme.onPrimary,
                               ),
                             )
                           : const Text(
@@ -244,10 +262,22 @@ class PrivacyConsentUi {
     final cachedStatus = await PrivacyConsentService.getCachedConsentStatus();
     if (!context.mounted) return;
 
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
+    final textPrimary =
+        isDark ? AppTheme.darkTextPrimary : AppTheme.parentTextPrimary;
+    final textSecondary =
+        isDark ? AppTheme.darkTextSecondary : AppTheme.parentTextSecondary;
+    final cardSurface =
+        isDark ? AppTheme.darkSurfaceElevated : AppTheme.parentBackground;
+    final borderColor =
+        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: theme.colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -306,7 +336,7 @@ class PrivacyConsentUi {
                         width: 40,
                         height: 4,
                         decoration: BoxDecoration(
-                          color: Colors.grey.shade300,
+                          color: theme.dividerColor,
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
@@ -317,29 +347,33 @@ class PrivacyConsentUi {
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: Colors.teal.withValues(alpha: 0.12),
+                            color: primary.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Icon(
                             Icons.privacy_tip_rounded,
-                            color: Colors.teal.shade700,
+                            color: primary,
                           ),
                         ),
                         const SizedBox(width: 12),
-                        const Expanded(
+                        Expanded(
                           child: Text(
                             'Политика конфиденциальности',
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
+                              color: textPrimary,
                             ),
                           ),
                         ),
                         if (isCheckingRemote)
-                          const SizedBox(
+                          SizedBox(
                             width: 18,
                             height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: primary,
+                            ),
                           ),
                       ],
                     ),
@@ -348,9 +382,9 @@ class PrivacyConsentUi {
                       width: double.infinity,
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF5F7FA),
+                        color: cardSurface,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: Colors.grey.shade200),
+                        border: Border.all(color: borderColor),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -358,9 +392,10 @@ class PrivacyConsentUi {
                           Text(
                             'Актуальная версия: ${policy.version}'
                             '${versionDateLabel.isNotEmpty ? ' ($versionDateLabel)' : ''}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13.5,
+                              color: textPrimary,
                             ),
                           ),
                           const SizedBox(height: 6),
@@ -372,17 +407,17 @@ class PrivacyConsentUi {
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
                               color: isUpToDate
-                                  ? Colors.teal.shade700
-                                  : Colors.orange.shade800,
+                                  ? AppTheme.successColor
+                                  : AppTheme.warningColor,
                             ),
                           ),
                           if (policy.summary.isNotEmpty) ...[
                             const SizedBox(height: 8),
                             Text(
                               policy.summary,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12.5,
-                                color: Colors.black87,
+                                color: textSecondary,
                                 height: 1.35,
                               ),
                             ),
@@ -393,16 +428,14 @@ class PrivacyConsentUi {
                     const SizedBox(height: 16),
                     SizedBox(
                       width: double.infinity,
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.teal.shade700,
-                          foregroundColor: Colors.white,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(
                             vertical: 13,
                             horizontal: 14,
                           ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: AppTheme.pillRadius,
                           ),
                         ),
                         onPressed: () {
@@ -427,6 +460,11 @@ class PrivacyConsentUi {
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: AppTheme.pillRadius,
+                            ),
+                          ),
                           onPressed: () {
                             Navigator.pop(sheetContext);
                             showMandatoryConsentDialog(

@@ -16,6 +16,7 @@ import '../../core/services/parent_security_service.dart';
 import '../../core/services/privacy_consent_service.dart';
 import '../../features/auth/initial_session_wrapper.dart';
 import '../../features/chat/family_chat_screen.dart';
+import '../../features/widgets/family_calendar_carousel.dart';
 import '../../features/widgets/family_members_card.dart';
 import '../../features/widgets/family_protection_card.dart';
 import '../../features/widgets/parent_info_sheets.dart';
@@ -48,6 +49,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
   String _localBirthDate = '';
   String _localAvatarHash = '';
   String _activeChatListenerKey = '';
+  final DateTime _selectedCalendarDate = DateTime.now();
   bool _notificationsDisabledWarning = false;
   bool _didRunSilentUpdateCheck = false;
   bool _didRunPrivacyConsentCheck = false;
@@ -828,6 +830,12 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                           ),
                           const SizedBox(height: 12),
                         ],
+                        FamilyCalendarCarousel(
+                          selectedDate: _selectedCalendarDate,
+                          interactive: false,
+                          events: const [],
+                        ),
+                        const SizedBox(height: 14),
                         _ParentGridSection(
                           currentUid: _currentUid,
                           myName: myName,
@@ -1481,4 +1489,4 @@ class _BottomBarButton extends StatelessWidget {
       ),
     );
   }
-}
+} 
