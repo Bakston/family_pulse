@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/app_theme.dart';
+import 'soft_surface.dart';
+
 class FamilyProtectionCriterion {
   final String title;
   final String subtitle;
@@ -31,116 +34,126 @@ class FamilyProtectionReport {
 class FamilyProtectionCard extends StatelessWidget {
   final FamilyProtectionReport report;
   final VoidCallback? onTap;
+  final String role;
+  final String gender;
 
   const FamilyProtectionCard({
     super.key,
     required this.report,
     this.onTap,
+    this.role = 'parent',
+    this.gender = 'boy',
   });
 
   Color get _shieldColor {
-    if (report.percent >= 80) return Colors.green.shade600;
-    if (report.percent >= 50) return Colors.orange.shade700;
-    return Colors.redAccent;
+    if (report.percent >= 80) return AppTheme.successColor;
+    if (report.percent >= 50) return AppTheme.warningColor;
+    return AppTheme.errorColor;
   }
 
   @override
   Widget build(BuildContext context) {
+    final soft = AppTheme.softOf(context, role: role, gender: gender);
     final shieldColor = _shieldColor;
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
+    final clampedPercent = report.percent.clamp(0, 100);
+
+    return SoftSurface(
+      radius: 20,
+      padding: const EdgeInsets.all(14),
+      role: role,
+      gender: gender,
       onTap: onTap,
-      child: Card(
-        elevation: 4,
-        color: Colors.white.withValues(alpha: 0.9),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(14.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Защита семьи',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
-                    ),
-                  ),
-                  Text(
-                    '${report.percent}%',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: shieldColor,
-                    ),
-                  ),
-                ],
+              Text(
+                'Защита семьи',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: soft.textPrimary,
+                ),
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: shieldColor.withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.shield_rounded,
-                      size: 28,
-                      color: shieldColor,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: LinearProgressIndicator(
-                            value: report.percent / 100.0,
-                            minHeight: 8,
-                            backgroundColor: Colors.grey.shade300,
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(shieldColor),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                report.summary,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.black54,
-                                ),
-                              ),
-                            ),
-                            const Icon(
-                              Icons.chevron_right_rounded,
-                              size: 16,
-                              color: Colors.black45,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              Text(
+                '$clampedPercent%',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: shieldColor,
+                ),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: shieldColor.withValues(alpha: soft.isDark ? 0.2 : 0.12),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: shieldColor.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Icon(
+                  Icons.shield_rounded,
+                  size: 28,
+                  color: shieldColor,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SoftInsetBox(
+                      radius: 10,
+                      padding: EdgeInsets.zero,
+                      showInsetShadow: false,
+                      role: role,
+                      gender: gender,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: LinearProgressIndicator(
+                          value: clampedPercent / 100.0,
+                          minHeight: 8,
+                          backgroundColor: Colors.transparent,
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(shieldColor),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            report.summary,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: soft.textSecondary,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 16,
+                          color: soft.textSecondary,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

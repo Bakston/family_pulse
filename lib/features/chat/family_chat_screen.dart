@@ -1,29 +1,32 @@
+import 'dart:async';
+
 import 'package:firebase_database/firebase_database.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../child/screens/child_tasks_screen.dart';
 import '../../core/app_theme.dart';
-import '../../core/services/chat_notification_service.dart';
+import '../../core/services/app_log_service.dart';
 import '../../core/services/family_chat_service.dart';
-import '../../parent/screens/child_apps_screen.dart';
-import '../../parent/screens/child_tasks_management_screen.dart';
+import '../widgets/soft_action_button.dart';
+import '../widgets/soft_surface.dart';
 
 class FamilyChatScreen extends StatefulWidget {
   final String chatId;
   final String currentUserId;
   final String currentUserName;
-  final String currentUserRole; // 'parent' или 'child'
-  final String childGender; // 'boy' или 'girl' (для палитры ребёнка)
+  final String currentUserRole; // 'parent' | 'child'
+  final String currentUserGender; // 'boy' | 'girl'
   final List<String> allFamilyMemberIds;
+  final Map<String, String> memberAvatars;
 
   const FamilyChatScreen({
     super.key,
     required this.chatId,
     required this.currentUserId,
     required this.currentUserName,
-    required this.currentUserRole,
-    this.childGender = 'boy',
-    required this.allFamilyMemberIds,
+    this.currentUserRole = 'parent',
+    this.currentUserGender = 'boy',
+    this.allFamilyMemberIds = const [],
+    this.memberAvatars = const {},
   });
 
   @override
@@ -31,65 +34,62 @@ class FamilyChatScreen extends StatefulWidget {
 }
 
 class _FamilyChatScreenState extends State<FamilyChatScreen> {
+  static const List<String> _monthsGenitiveRu = [
+    'января',
+    'февраля',
+    'марта',
+    'апреля',
+    'мая',
+    'июня',
+    'июля',
+    'августа',
+    'сентября',
+    'октября',
+    'ноября',
+    'декабря',
+  ];
+
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+
   bool _isSending = false;
-  final Set<String> _processingActionMessageIds = {};
+  int _lastMessageCount = 0;
+
+  DatabaseReference get _messagesRef =>
+      FirebaseDatabase.instance.ref('familyChats/${widget.chatId}/messages');
 
   @override
   void initState() {
     super.initState();
-    ChatNotificationService.isChatScreenOpen = true;
-    _resetUnread();
+    unawaited(_markChatAsRead());
   }
 
   @override
   void dispose() {
-    ChatNotificationService.isChatScreenOpen = false;
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
-  void _resetUnread() {
-    FamilyChatService.markAsRead(
-      chatId: widget.chatId,
-      memberId: widget.currentUserId,
-    );
-  }
-
-  String _formatMessageTime(int millis) {
-    if (millis <= 0) return '';
-    final dt = DateTime.fromMillisecondsSinceEpoch(millis);
-    final h = dt.hour.toString().padLeft(2, '0');
-    final m = dt.minute.toString().padLeft(2, '0');
-    return '$h:$m';
-  }
-
-  String _formatDayDivider(int millis) {
-    if (millis <= 0) return '';
-    final dt = DateTime.fromMillisecondsSinceEpoch(millis);
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final msgDay = DateTime(dt.year, dt.month, dt.day);
-    final diffDays = today.difference(msgDay).inDays;
-
-    if (diffDays == 0) return 'Сегодня';
-    if (diffDays == 1) return 'Вчера';
-    final d = dt.day.toString().padLeft(2, '0');
-    final m = dt.month.toString().padLeft(2, '0');
-    return '$d.$m.${dt.year}';
-  }
-
-  Future<void> _sendMessage([String? presetText]) async {
-    final text = (presetText ?? _messageController.text).trim();
-    if (text.isEmpty || _isSending) return;
-
-    if (presetText == null) {
-      _messageController.clear();
+  Future<void> _markChatAsRead() async {
+    if (widget.chatId.isEmpty || widget.currentUserId.isEmpty) return;
+    try {
+      await FamilyChatService.markAsRead(
+        chatId: widget.chatId,
+        memberId: widget.currentUserId,
+      );
+    } catch (e, st) {
+      AppLogService.error('FAMILY_CHAT_READ', '$e', st);
     }
+  }
+
+  Future<void> _sendMessage() async {
+    final text = _messageController.text.trim();
+    if (text.isEmpty || _isSending || widget.chatId.isEmpty) return;
 
     setState(() => _isSending = true);
+    _messageController.clear();
+
     try {
       await FamilyChatService.sendTextMessage(
         chatId: widget.chatId,
@@ -99,164 +99,123 @@ class _FamilyChatScreenState extends State<FamilyChatScreen> {
         text: text,
         allFamilyMemberIds: widget.allFamilyMemberIds,
       );
-    } finally {
+
+      _scrollToBottom(animated: true);
+    } catch (e, st) {
+      AppLogService.error('FAMILY_CHAT_SEND', '$e', st);
       if (mounted) {
-        setState(() => _isSending = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Не удалось отправить сообщение')),
+        );
       }
+    } finally {
+      if (mounted) setState(() => _isSending = false);
     }
   }
 
-  Future<void> _handleAcceptTaskAction({
-    required String messageId,
-    required String childId,
-    required String taskId,
-  }) async {
-    if (_processingActionMessageIds.contains(messageId)) return;
-    setState(() => _processingActionMessageIds.add(messageId));
-
-    try {
-      final ok = await FamilyChatService.acceptTaskFromChat(
-        chatId: widget.chatId,
-        messageId: messageId,
-        childId: childId,
-        childName: widget.currentUserName,
-        taskId: taskId,
-      );
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            ok
-                ? 'Задание принято! Оно появилось в активных заданиях.'
-                : 'Это задание уже неактуально или выполнено.',
-          ),
-          backgroundColor: ok ? AppTheme.successColor : AppTheme.warningColor,
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _processingActionMessageIds.remove(messageId));
+  void _scrollToBottom({bool animated = false}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollController.hasClients) return;
+      final target = _scrollController.position.maxScrollExtent;
+      if (animated) {
+        _scrollController.animateTo(
+          target,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+        );
+      } else {
+        _scrollController.jumpTo(target);
       }
-    }
+    });
   }
 
-  Future<void> _handleSystemCardTap(Map<String, dynamic>? action) async {
-    if (action == null) return;
-    final kind = action['kind']?.toString() ?? '';
-    final targetChildId = action['childId']?.toString() ?? '';
+  bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
 
-    if (kind == 'app_unlock_request' &&
-        widget.currentUserRole == 'parent' &&
-        targetChildId.isNotEmpty) {
-      String childName = 'Ребёнок';
-      try {
-        final snap = await FirebaseDatabase.instance
-            .ref('children/$targetChildId/name')
-            .get();
-        if (snap.exists && snap.value != null) {
-          childName = snap.value.toString();
-        }
-      } catch (_) {}
+  String _formatDateDivider(int timestampMs) {
+    if (timestampMs <= 0) return '';
+    final dt = DateTime.fromMillisecondsSinceEpoch(timestampMs);
+    final now = DateTime.now();
+    final yesterday = now.subtract(const Duration(days: 1));
 
-      if (!mounted) return;
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => ChildAppsScreen(
-            childId: targetChildId,
-            childName: childName,
-            initialPackageName: action['packageName']?.toString(),
-          ),
-        ),
-      );
-      return;
+    if (_isSameDay(dt, now)) return 'Сегодня';
+    if (_isSameDay(dt, yesterday)) return 'Вчера';
+
+    final month = _monthsGenitiveRu[(dt.month - 1).clamp(0, 11)];
+    if (dt.year == now.year) {
+      return '${dt.day} $month';
     }
+    return '${dt.day} $month ${dt.year}';
+  }
 
-    if (kind == 'accept_task' || kind == 'open_tasks') {
-      if (widget.currentUserRole == 'child') {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => ChildTasksScreen(
-              childId: widget.currentUserId,
-              childName: widget.currentUserName,
-              gender: widget.childGender,
-            ),
-          ),
-        );
-      } else if (targetChildId.isNotEmpty) {
-        String childName = 'Ребёнок';
-        try {
-          final snap = await FirebaseDatabase.instance
-              .ref('children/$targetChildId/name')
-              .get();
-          if (snap.exists && snap.value != null) {
-            childName = snap.value.toString();
-          }
-        } catch (_) {}
-
-        if (!mounted) return;
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => ChildTasksManagementScreen(
-              childId: targetChildId,
-              childName: childName,
-            ),
-          ),
-        );
-      }
-    }
+  String _formatTime(int timestampMs) {
+    if (timestampMs <= 0) return '';
+    final dt = DateTime.fromMillisecondsSinceEpoch(timestampMs);
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$hh:$mm';
   }
 
   @override
   Widget build(BuildContext context) {
-    final bool isParent = widget.currentUserRole == 'parent';
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final colorScheme = theme.colorScheme;
+    final soft = AppTheme.softOf(
+      context,
+      role: widget.currentUserRole,
+      gender: widget.currentUserGender,
+    );
 
-    final Color backgroundColor = isParent
-        ? (isDark ? AppTheme.darkBackground : AppTheme.parentBackground)
-        : (isDark
-            ? AppTheme.darkBackground
-            : AppTheme.getPalette('child', gender: widget.childGender)
-                .background);
-
-    final Color surfaceColor =
-        isDark ? AppTheme.darkSurface : AppTheme.parentSurface;
-    final Color elevatedSurface =
-        isDark ? AppTheme.darkSurfaceElevated : AppTheme.lightButtonFill;
-    final Color borderColor =
-        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
-    final Color textPrimary =
-        isDark ? AppTheme.darkTextPrimary : AppTheme.parentTextPrimary;
-    final Color textSecondary =
-        isDark ? AppTheme.darkTextSecondary : AppTheme.parentTextSecondary;
-
-    const List<String> childQuickPhrases = [
-      'Я в школе 📚',
-      'Я уже дома 🏠',
-      'Выхожу домой 🚶',
-      'Перезвоните, пожалуйста 📞',
-    ];
+    final memberCount = widget.allFamilyMemberIds
+        .where((id) => id.trim().isNotEmpty)
+        .toSet()
+        .length;
 
     return Scaffold(
-      backgroundColor: backgroundColor,
+      backgroundColor: soft.background,
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
+        backgroundColor: soft.background,
         elevation: 0,
-        iconTheme: IconThemeData(color: textPrimary),
+        titleSpacing: 0,
         title: Row(
           children: [
-            Icon(Icons.forum_rounded, color: textPrimary, size: 22),
+            SoftAvatarRing(
+              size: 38,
+              online: true,
+              role: widget.currentUserRole,
+              gender: widget.currentUserGender,
+              child: Icon(
+                Icons.groups_rounded,
+                size: 20,
+                color: soft.accent,
+              ),
+            ),
             const SizedBox(width: 10),
-            Text(
-              'Семейный чат',
-              style: TextStyle(
-                color: textPrimary,
-                fontWeight: FontWeight.bold,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Семейный чат',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: soft.textPrimary,
+                    ),
+                  ),
+                  Text(
+                    memberCount > 0
+                        ? 'Общая группа • $memberCount уч.'
+                        : 'Общая группа семьи',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: soft.textSecondary,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -266,506 +225,561 @@ class _FamilyChatScreenState extends State<FamilyChatScreen> {
         child: Column(
           children: [
             Expanded(
-              child: widget.chatId.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Чат не инициализирован',
-                        style: TextStyle(color: textSecondary),
-                      ),
-                    )
-                  : StreamBuilder<DatabaseEvent>(
-                      stream: FirebaseDatabase.instance
-                          .ref('familyChats/${widget.chatId}/messages')
-                          .orderByChild('timestamp')
-                          .limitToLast(100)
-                          .onValue,
-                      builder: (context, snapshot) {
-                        _resetUnread();
-
-                        final List messages = [];
-                        if (snapshot.hasData &&
-                            snapshot.data!.snapshot.value != null) {
-                          final rawMap = Map<dynamic, dynamic>.from(
-                            snapshot.data!.snapshot.value as Map,
-                          );
-                          rawMap.forEach((key, val) {
-                            if (val is Map) {
-                              messages.add({
-                                'id': key.toString(),
-                                'type': val['type']?.toString() ?? 'text',
-                                'senderId': val['senderId']?.toString() ?? '',
-                                'senderName':
-                                    val['senderName']?.toString() ?? 'Участник',
-                                'senderRole':
-                                    val['senderRole']?.toString() ?? 'parent',
-                                'text': val['text']?.toString() ?? '',
-                                'timestamp': int.tryParse(
-                                      val['timestamp']?.toString() ?? '0',
-                                    ) ??
-                                    0,
-                                'action': val['action'] is Map
-                                    ? Map<String, dynamic>.from(
-                                        val['action'] as Map,
-                                      )
-                                    : null,
-                              });
-                            }
-                          });
-                          messages.sort(
-                            (a, b) => (a['timestamp'] as int)
-                                .compareTo(b['timestamp'] as int),
-                          );
-                        }
-
-                        if (messages.isEmpty) {
-                          return Center(
-                            child: Container(
-                              margin: const EdgeInsets.symmetric(
-                                horizontal: 32,
-                              ),
-                              padding: const EdgeInsets.all(20),
-                              decoration: BoxDecoration(
-                                color: surfaceColor,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: borderColor),
-                              ),
-                              child: Text(
-                                'Здесь будут отображаться сообщения вашей семьи и важные события (задания, геозоны, цели).\n\nНапишите первое сообщение!',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  height: 1.4,
-                                  color: textPrimary,
-                                ),
-                              ),
-                            ),
-                          );
-                        }
-
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (_scrollController.hasClients) {
-                            _scrollController.jumpTo(
-                              _scrollController.position.maxScrollExtent,
-                            );
-                          }
-                        });
-
-                        return ListView.builder(
-                          controller: _scrollController,
-                          padding: const EdgeInsets.fromLTRB(
-                            14,
-                            8,
-                            14,
-                            12,
+              child: StreamBuilder<DatabaseEvent>(
+                stream: _messagesRef
+                    .orderByChild('timestamp')
+                    .limitToLast(100)
+                    .onValue,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: SoftSurface(
+                          child: Text(
+                            'Ошибка загрузки чата: ${snapshot.error}',
+                            style: const TextStyle(color: AppTheme.errorColor),
                           ),
-                          itemCount: messages.length,
-                          itemBuilder: (context, index) {
-                            final msg = messages[index];
-                            final int ts = msg['timestamp'] as int;
-                            final String dayLabel = _formatDayDivider(ts);
-                            final String? prevDayLabel = index > 0
-                                ? _formatDayDivider(
-                                    messages[index - 1]['timestamp'] as int,
-                                  )
-                                : null;
-                            final bool showDateHeader = dayLabel.isNotEmpty &&
-                                dayLabel != prevDayLabel;
-
-                            final bool isSystem = msg['type'] == 'system';
-                            final bool isMine =
-                                msg['senderId'] == widget.currentUserId;
-
-                            return Column(
-                              children: [
-                                if (showDateHeader)
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 10,
-                                    ),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: elevatedSurface,
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(color: borderColor),
-                                      ),
-                                      child: Text(
-                                        dayLabel,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          color: textSecondary,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                if (isSystem)
-                                  _buildSystemEventBubble(
-                                    messageId: msg['id'] as String,
-                                    text: msg['text'] as String,
-                                    timeStr: _formatMessageTime(ts),
-                                    action:
-                                        msg['action'] as Map<String, dynamic>?,
-                                    isParent: isParent,
-                                    isDark: isDark,
-                                    colorScheme: colorScheme,
-                                    borderColor: borderColor,
-                                  )
-                                else
-                                  _buildMessageBubble(
-                                    senderName: msg['senderName'] as String,
-                                    text: msg['text'] as String,
-                                    timeStr: _formatMessageTime(ts),
-                                    isMine: isMine,
-                                    isDark: isDark,
-                                    colorScheme: colorScheme,
-                                    surfaceColor: surfaceColor,
-                                    borderColor: borderColor,
-                                    textPrimary: textPrimary,
-                                    textSecondary: textSecondary,
-                                  ),
-                              ],
-                            );
-                          },
-                        );
-                      },
-                    ),
-            ),
-            if (!isParent)
-              SizedBox(
-                height: 38,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  itemCount: childQuickPhrases.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (context, idx) {
-                    final phrase = childQuickPhrases[idx];
-                    return ActionChip(
-                      backgroundColor: surfaceColor,
-                      side: BorderSide(color: borderColor),
-                      label: Text(
-                        phrase,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: textPrimary,
                         ),
                       ),
-                      onPressed: () => _sendMessage(phrase),
                     );
-                  },
-                ),
+                  }
+
+                  final raw = snapshot.data?.snapshot.value;
+                  final List<_ChatMessage> messages = [];
+
+                  if (raw is Map) {
+                    raw.forEach((key, value) {
+                      if (value is! Map) return;
+                      final map = Map<dynamic, dynamic>.from(value);
+                      final actionMap = map['action'] is Map
+                          ? Map<String, dynamic>.from(map['action'] as Map)
+                          : null;
+                      messages.add(
+                        _ChatMessage(
+                          id: key.toString(),
+                          type: map['type']?.toString() ?? 'text',
+                          senderId: map['senderId']?.toString() ?? '',
+                          senderName:
+                              map['senderName']?.toString() ?? 'Участник',
+                          senderRole: map['senderRole']?.toString() ?? 'parent',
+                          text: map['text']?.toString() ?? '',
+                          timestamp: int.tryParse(
+                                map['timestamp']?.toString() ?? '0',
+                              ) ??
+                              0,
+                          action: actionMap,
+                        ),
+                      );
+                    });
+                    messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+                  }
+
+                  if (messages.length != _lastMessageCount) {
+                    _lastMessageCount = messages.length;
+                    _scrollToBottom(animated: messages.length > 1);
+                    unawaited(_markChatAsRead());
+                  }
+
+                  if (messages.isEmpty) {
+                    return Center(
+                      child: SoftInsetBox(
+                        margin: const EdgeInsets.symmetric(horizontal: 28),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 16,
+                        ),
+                        child: Text(
+                          'Сообщений пока нет. Напишите первым в общий чат семьи.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: soft.textSecondary,
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+
+                  return ListView.builder(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+                    itemCount: messages.length,
+                    itemBuilder: (context, index) {
+                      final msg = messages[index];
+                      final isSystem =
+                          msg.type == 'system' || msg.senderRole == 'system';
+                      final isMe =
+                          !isSystem && msg.senderId == widget.currentUserId;
+
+                      final prev = index > 0 ? messages[index - 1] : null;
+                      final prevDt = prev != null && prev.timestamp > 0
+                          ? DateTime.fromMillisecondsSinceEpoch(prev.timestamp)
+                          : null;
+                      final currDt = msg.timestamp > 0
+                          ? DateTime.fromMillisecondsSinceEpoch(msg.timestamp)
+                          : null;
+
+                      final showDateDivider = currDt != null &&
+                          (prevDt == null || !_isSameDay(prevDt, currDt));
+
+                      final showHeader = showDateDivider ||
+                          prev == null ||
+                          prev.senderId != msg.senderId ||
+                          (prev.type == 'system') != isSystem ||
+                          (msg.timestamp - prev.timestamp).abs() > 5 * 60 * 1000;
+
+                      final next = index + 1 < messages.length
+                          ? messages[index + 1]
+                          : null;
+                      final nextDt = next != null && next.timestamp > 0
+                          ? DateTime.fromMillisecondsSinceEpoch(next.timestamp)
+                          : null;
+                      final nextSameDay = currDt != null &&
+                          nextDt != null &&
+                          _isSameDay(currDt, nextDt);
+
+                      final showAvatar = !isMe &&
+                          (next == null ||
+                              !nextSameDay ||
+                              next.senderId != msg.senderId ||
+                              (next.type == 'system') != isSystem ||
+                              (next.timestamp - msg.timestamp).abs() >
+                                  5 * 60 * 1000);
+
+                      final avatarAssetOrBase64 =
+                          widget.memberAvatars[msg.senderId] ?? '';
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (showDateDivider)
+                            _DateDividerChip(
+                              label: _formatDateDivider(msg.timestamp),
+                              role: widget.currentUserRole,
+                              gender: widget.currentUserGender,
+                            ),
+                          _MessageBubble(
+                            message: msg,
+                            isMe: isMe,
+                            isSystem: isSystem,
+                            showHeader: showHeader,
+                            showAvatar: showAvatar,
+                            avatarSource: avatarAssetOrBase64,
+                            timeLabel: _formatTime(msg.timestamp),
+                            role: widget.currentUserRole,
+                            gender: widget.currentUserGender,
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                },
               ),
-            Container(
-              margin: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 6,
-              ),
-              decoration: BoxDecoration(
-                color: surfaceColor,
-                borderRadius: BorderRadius.circular(26),
-                border: Border.all(color: borderColor),
+            ),
+            _ChatComposer(
+              controller: _messageController,
+              isSending: _isSending,
+              role: widget.currentUserRole,
+              gender: widget.currentUserGender,
+              onSend: _sendMessage,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ChatMessage {
+  final String id;
+  final String type;
+  final String senderId;
+  final String senderName;
+  final String senderRole;
+  final String text;
+  final int timestamp;
+  final Map<String, dynamic>? action;
+
+  const _ChatMessage({
+    required this.id,
+    required this.type,
+    required this.senderId,
+    required this.senderName,
+    required this.senderRole,
+    required this.text,
+    required this.timestamp,
+    this.action,
+  });
+}
+
+class _DateDividerChip extends StatelessWidget {
+  final String label;
+  final String role;
+  final String gender;
+
+  const _DateDividerChip({
+    required this.label,
+    required this.role,
+    required this.gender,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (label.isEmpty) return const SizedBox.shrink();
+    final soft = AppTheme.softOf(context, role: role, gender: gender);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: soft.panelSurface
+                .withValues(alpha: soft.isDark ? 0.85 : 0.92),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: soft.border.withValues(alpha: 0.7)),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: soft.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MessageBubble extends StatelessWidget {
+  final _ChatMessage message;
+  final bool isMe;
+  final bool isSystem;
+  final bool showHeader;
+  final bool showAvatar;
+  final String avatarSource;
+  final String timeLabel;
+  final String role;
+  final String gender;
+
+  const _MessageBubble({
+    required this.message,
+    required this.isMe,
+    required this.isSystem,
+    required this.showHeader,
+    required this.showAvatar,
+    required this.avatarSource,
+    required this.timeLabel,
+    required this.role,
+    required this.gender,
+  });
+
+  IconData _resolveSystemSourceIcon() {
+    final lower = message.text.toLowerCase();
+    final kind = message.action?['kind']?.toString().toLowerCase() ?? '';
+    if (lower.contains('геозон') ||
+        lower.contains('gps') ||
+        lower.contains('покинул') ||
+        lower.contains('вошёл')) {
+      return Icons.location_on_rounded;
+    }
+    if (kind.contains('task') || lower.contains('задан')) {
+      return Icons.assignment_turned_in_rounded;
+    }
+    if (lower.contains('батаре') || lower.contains('заряд')) {
+      return Icons.battery_alert_rounded;
+    }
+    return Icons.notifications_active_rounded;
+  }
+
+  String _initials(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first.characters.first.toUpperCase();
+    return (parts.first.characters.first + parts[1].characters.first)
+        .toUpperCase();
+  }
+
+  Widget _buildAvatar(SoftThemeExtension soft) {
+    const double size = 32;
+    if (isSystem) {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: AppTheme.warningColor
+              .withValues(alpha: soft.isDark ? 0.24 : 0.16),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: AppTheme.warningColor.withValues(alpha: 0.55),
+          ),
+        ),
+        child: Icon(
+          _resolveSystemSourceIcon(),
+          size: 17,
+          color: AppTheme.warningColor,
+        ),
+      );
+    }
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: soft.panelSurface,
+        shape: BoxShape.circle,
+        border: Border.all(color: soft.border),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        _initials(message.senderName),
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: soft.textPrimary.withValues(alpha: 0.85),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final soft = AppTheme.softOf(context, role: role, gender: gender);
+    const double avatarSlotWidth = 38;
+
+    return Padding(
+      padding: EdgeInsets.only(top: showHeader ? 10 : 3, bottom: 2),
+      child: Column(
+        crossAxisAlignment:
+            isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        children: [
+          if (showHeader)
+            Padding(
+              padding: EdgeInsets.only(
+                left: isMe ? 6 : avatarSlotWidth + 6,
+                right: 6,
+                bottom: 3,
               ),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _messageController,
-                      minLines: 1,
-                      maxLines: 4,
-                      textCapitalization: TextCapitalization.sentences,
+                  if (!isMe) ...[
+                    Text(
+                      isSystem ? 'Система' : message.senderName,
                       style: TextStyle(
-                        color: textPrimary,
-                        fontSize: 15,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Написать в семейный чат...',
-                        hintStyle: TextStyle(color: textSecondary),
-                        border: InputBorder.none,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 8,
-                        ),
-                      ),
-                      onSubmitted: (_) => _sendMessage(),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(22),
-                    onTap: _isSending ? null : () => _sendMessage(),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: colorScheme.primary,
-                      ),
-                      child: Icon(
-                        Icons.send_rounded,
-                        size: 20,
-                        color: colorScheme.onPrimary,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: isSystem
+                            ? AppTheme.warningColor
+                            : soft.textPrimary.withValues(alpha: 0.85),
                       ),
                     ),
-                  ),
+                    const SizedBox(width: 6),
+                  ],
+                  if (timeLabel.isNotEmpty)
+                    Text(
+                      timeLabel,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: soft.textSecondary,
+                      ),
+                    ),
+                  if (isMe) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      'Вы',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: soft.accent,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSystemEventBubble({
-    required String messageId,
-    required String text,
-    required String timeStr,
-    required Map<String, dynamic>? action,
-    required bool isParent,
-    required bool isDark,
-    required ColorScheme colorScheme,
-    required Color borderColor,
-  }) {
-    final String kind = action?['kind']?.toString() ?? '';
-    final String targetChildId = action?['childId']?.toString() ?? '';
-    final String taskId = action?['taskId']?.toString() ?? '';
-    final bool isCompleted = action?['isCompleted'] == true;
-    final String buttonLabel =
-        action?['buttonLabel']?.toString() ?? 'Принять задание';
-
-    final bool canChildAcceptTask = !isParent &&
-        kind == 'accept_task' &&
-        targetChildId == widget.currentUserId &&
-        taskId.isNotEmpty;
-
-    final bool canParentOpenAppAccess = isParent &&
-        kind == 'app_unlock_request' &&
-        targetChildId.isNotEmpty;
-
-    final bool hasInlineButton = canChildAcceptTask || canParentOpenAppAccess;
-    final bool isClickable = action != null && kind.isNotEmpty;
-    final bool isProcessing = _processingActionMessageIds.contains(messageId);
-
-    final Color systemBg = isDark
-        ? AppTheme.darkSurfaceElevated
-        : colorScheme.primary.withValues(alpha: 0.08);
-    final Color systemFg =
-        isDark ? AppTheme.darkTextPrimary : colorScheme.primary;
-    final Color systemMuted =
-        isDark ? AppTheme.darkTextSecondary : colorScheme.onSurfaceVariant;
-
-    return GestureDetector(
-      onTap: isClickable ? () => _handleSystemCardTap(action) : null,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 5, horizontal: 14),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: systemBg,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: colorScheme.primary.withValues(alpha: 0.35),
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.auto_awesome_rounded,
-                  size: 16,
-                  color: systemFg,
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    text,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: systemFg,
-                    ),
-                  ),
-                ),
-                if (timeStr.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  Text(
-                    timeStr,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: systemMuted,
-                    ),
-                  ),
-                ],
-                if (isClickable && !hasInlineButton) ...[
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 16,
-                    color: systemFg,
-                  ),
-                ],
-              ],
-            ),
-            if (canChildAcceptTask) ...[
-              const SizedBox(height: 8),
-              if (isCompleted)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppTheme.successColor.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: borderColor),
-                  ),
-                  child: const Text(
-                    '✓ Принято в работу',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.successColor,
-                    ),
-                  ),
-                )
-              else
+          Row(
+            mainAxisAlignment:
+                isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (!isMe)
                 SizedBox(
-                  height: 34,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                    ),
-                    onPressed: isProcessing
-                        ? null
-                        : () => _handleAcceptTaskAction(
-                              messageId: messageId,
-                              childId: targetChildId,
-                              taskId: taskId,
+                  width: avatarSlotWidth,
+                  child: showAvatar
+                      ? Align(
+                          alignment: Alignment.bottomLeft,
+                          child: _buildAvatar(soft),
+                        )
+                      : null,
+                ),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.of(context).size.width * 0.75,
+                ),
+                child: isMe
+                    ? DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(18),
+                          boxShadow: soft.outsetShadows(
+                            blur: 14,
+                            offset: 5,
+                            strength: 1.0,
+                          ),
+                        ),
+                        child: SoftSurface(
+                          activeAccent: true,
+                          role: role,
+                          gender: gender,
+                          shadowStrength: 1.0,
+                          radius: 18,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          child: Text(
+                            message.text,
+                            style: TextStyle(
+                              fontSize: 14,
+                              height: 1.32,
+                              fontWeight: FontWeight.w500,
+                              color: soft.onAccent,
                             ),
-                    icon: isProcessing
-                        ? SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: colorScheme.onPrimary,
+                          ),
+                        ),
+                      )
+                    : isSystem
+                        ? SoftSurface(
+                            role: role,
+                            gender: gender,
+                            radius: 18,
+                            shadowStrength: 0.65,
+                            borderColor: AppTheme.warningColor.withValues(
+                              alpha: 0.65,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            child: Text(
+                              message.text,
+                              style: TextStyle(
+                                fontSize: 14,
+                                height: 1.32,
+                                fontWeight: FontWeight.w500,
+                                color: AppTheme.warningColor,
+                              ),
                             ),
                           )
-                        : const Icon(Icons.check_circle_outline, size: 16),
-                    label: Text(
-                      buttonLabel,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-            if (canParentOpenAppAccess) ...[
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 34,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  onPressed: () => _handleSystemCardTap(action),
-                  icon: const Icon(Icons.tune_rounded, size: 16),
-                  label: Text(
-                    action?['buttonLabel']?.toString() ?? 'Настройки доступа',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
+                        : SoftSurface(
+                            role: role,
+                            gender: gender,
+                            radius: 18,
+                            shadowStrength: 0.75,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            child: Text(
+                              message.text,
+                              style: TextStyle(
+                                fontSize: 14,
+                                height: 1.32,
+                                fontWeight: FontWeight.w400,
+                                color: soft.textPrimary,
+                              ),
+                            ),
+                          ),
               ),
             ],
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
+}
 
-  Widget _buildMessageBubble({
-    required String senderName,
-    required String text,
-    required String timeStr,
-    required bool isMine,
-    required bool isDark,
-    required ColorScheme colorScheme,
-    required Color surfaceColor,
-    required Color borderColor,
-    required Color textPrimary,
-    required Color textSecondary,
-  }) {
-    final Color bubbleColor = isMine ? colorScheme.primary : surfaceColor;
-    final Color textColor = isMine ? colorScheme.onPrimary : textPrimary;
-    final Color nameColor = colorScheme.primary;
+class _ChatComposer extends StatelessWidget {
+  final TextEditingController controller;
+  final bool isSending;
+  final String role;
+  final String gender;
+  final VoidCallback onSend;
 
-    return Align(
-      alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.fromLTRB(14, 9, 14, 8),
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.76,
-        ),
-        decoration: BoxDecoration(
-          color: bubbleColor,
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(18),
-            topRight: const Radius.circular(18),
-            bottomLeft: Radius.circular(isMine ? 18 : 4),
-            bottomRight: Radius.circular(isMine ? 4 : 18),
-          ),
-          border: isMine ? null : Border.all(color: borderColor),
-        ),
-        child: Column(
-          crossAxisAlignment:
-              isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-          children: [
-            if (!isMine) ...[
-              Text(
-                senderName,
+  const _ChatComposer({
+    required this.controller,
+    required this.isSending,
+    required this.role,
+    required this.gender,
+    required this.onSend,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final soft = AppTheme.softOf(context, role: role, gender: gender);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: SoftInsetBox(
+              radius: 22,
+              role: role,
+              gender: gender,
+              showInsetShadow: false,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+              child: TextField(
+                controller: controller,
+                minLines: 1,
+                maxLines: 4,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => onSend(),
                 style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.bold,
-                  color: nameColor,
+                  fontSize: 14,
+                  color: soft.textPrimary,
+                ),
+                decoration: InputDecoration(
+                  hintText: 'Сообщение в чат семьи...',
+                  hintStyle: TextStyle(
+                    fontSize: 13.5,
+                    color: soft.textSecondary,
+                  ),
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
                 ),
               ),
-              const SizedBox(height: 2),
-            ],
-            Text(
-              text,
-              style: TextStyle(
-                fontSize: 14.5,
-                color: textColor,
-                height: 1.3,
-              ),
             ),
-            const SizedBox(height: 3),
-            Text(
-              timeStr,
-              style: TextStyle(
-                fontSize: 10.5,
-                color: isMine
-                    ? colorScheme.onPrimary.withValues(alpha: 0.75)
-                    : textSecondary,
-              ),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 10),
+          SoftActionButton(
+            variant: SoftActionButtonVariant.primary,
+            radius: 999,
+            fullWidth: false,
+            role: role,
+            gender: gender,
+            padding: const EdgeInsets.all(12),
+            onPressed: isSending ? null : onSend,
+            child: isSending
+                ? SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: soft.onAccent,
+                    ),
+                  )
+                : const Icon(Icons.send_rounded, size: 19),
+          ),
+        ],
       ),
     );
   }

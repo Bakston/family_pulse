@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/services/app_log_service.dart';
 import '../../core/services/privacy_consent_service.dart';
+import '../widgets/soft_surface.dart';
 
 class PrivacyConsentUi {
   PrivacyConsentUi._();
@@ -53,17 +56,7 @@ class PrivacyConsentUi {
         status.acceptedVersion!.isNotEmpty &&
         status.acceptedVersion != status.activePolicy.version;
 
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final primary = theme.colorScheme.primary;
-    final textPrimary =
-        isDark ? AppTheme.darkTextPrimary : AppTheme.parentTextPrimary;
-    final textSecondary =
-        isDark ? AppTheme.darkTextSecondary : AppTheme.parentTextSecondary;
-    final cardSurface =
-        isDark ? AppTheme.darkSurfaceElevated : AppTheme.parentBackground;
-    final borderColor =
-        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
+    final soft = AppTheme.softOf(context);
 
     final result = await showDialog<bool>(
       context: context,
@@ -77,22 +70,23 @@ class PrivacyConsentUi {
             return PopScope(
               canPop: false,
               child: AlertDialog(
-                backgroundColor: theme.colorScheme.surface,
+                backgroundColor: soft.background,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  side: BorderSide(color: borderColor),
+                  borderRadius: BorderRadius.circular(24),
+                  side: BorderSide(
+                    color: soft.shadowDark.withValues(
+                      alpha: soft.isDark ? 0.5 : 0.25,
+                    ),
+                  ),
                 ),
                 title: Row(
                   children: [
-                    Container(
+                    SoftSurface(
+                      radius: 14,
                       padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: primary.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
                       child: Icon(
                         Icons.privacy_tip_rounded,
-                        color: primary,
+                        color: soft.accent,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -103,8 +97,8 @@ class PrivacyConsentUi {
                             : 'Политика конфиденциальности',
                         style: TextStyle(
                           fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: textPrimary,
+                          fontWeight: FontWeight.w800,
+                          color: soft.textPrimary,
                         ),
                       ),
                     ),
@@ -113,7 +107,7 @@ class PrivacyConsentUi {
                 content: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
                         isVersionUpdate
@@ -121,19 +115,14 @@ class PrivacyConsentUi {
                             : 'Для работы с Family Pulse необходимо ознакомиться с политикой конфиденциальности и принять её условия.',
                         style: TextStyle(
                           fontSize: 13.5,
-                          color: textPrimary,
+                          color: soft.textPrimary,
                           height: 1.4,
                         ),
                       ),
                       const SizedBox(height: 12),
-                      Container(
-                        width: double.infinity,
+                      SoftInsetBox(
+                        radius: 16,
                         padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: cardSurface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: borderColor),
-                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -142,8 +131,8 @@ class PrivacyConsentUi {
                               '${status.activePolicy.updatedAt.isNotEmpty ? ' • от ${status.activePolicy.updatedAt}' : ''}',
                               style: TextStyle(
                                 fontSize: 12.5,
-                                fontWeight: FontWeight.bold,
-                                color: textPrimary,
+                                fontWeight: FontWeight.w700,
+                                color: soft.textPrimary,
                               ),
                             ),
                             if (isVersionUpdate) ...[
@@ -152,7 +141,7 @@ class PrivacyConsentUi {
                                 'Ранее принятая версия: ${status.acceptedVersion}',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: textSecondary,
+                                  color: soft.textSecondary,
                                 ),
                               ),
                             ],
@@ -162,7 +151,7 @@ class PrivacyConsentUi {
                                 status.activePolicy.summary,
                                 style: TextStyle(
                                   fontSize: 12.5,
-                                  color: textPrimary,
+                                  color: soft.textPrimary,
                                   height: 1.35,
                                 ),
                               ),
@@ -170,35 +159,54 @@ class PrivacyConsentUi {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: () => openPolicyUrl(
+                      const SizedBox(height: 12),
+                      SoftButton(
+                        radius: 16,
+                        onPressed: () => unawaited(
+                          openPolicyUrl(
                             stateContext,
                             status.activePolicy.policyUrl,
                           ),
-                          icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                          label: const Text('Открыть политику конфиденциальности'),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.open_in_new_rounded,
+                              size: 18,
+                              color: soft.accent,
+                            ),
+                            const SizedBox(width: 8),
+                            const Flexible(
+                              child: Text('Открыть политику конфиденциальности'),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      CheckboxListTile(
-                        value: isChecked,
-                        contentPadding: EdgeInsets.zero,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        activeColor: primary,
-                        onChanged: isSaving
-                            ? null
-                            : (val) => setDialogState(
-                                  () => isChecked = val ?? false,
-                                ),
-                        title: Text(
-                          'Я ознакомился с политикой конфиденциальности и принимаю её условия',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            height: 1.3,
-                            color: textPrimary,
+                      const SizedBox(height: 10),
+                      SoftSurface(
+                        radius: 16,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        child: CheckboxListTile(
+                          value: isChecked,
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          activeColor: soft.accent,
+                          onChanged: isSaving
+                              ? null
+                              : (val) => setDialogState(
+                                    () => isChecked = val ?? false,
+                                  ),
+                          title: Text(
+                            'Я ознакомился с политикой конфиденциальности и принимаю её условия',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              height: 1.3,
+                              color: soft.textPrimary,
+                            ),
                           ),
                         ),
                       ),
@@ -206,41 +214,33 @@ class PrivacyConsentUi {
                   ),
                 ),
                 actions: [
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: AppTheme.pillRadius,
-                        ),
-                      ),
-                      onPressed: (!isChecked || isSaving)
-                          ? null
-                          : () async {
-                              setDialogState(() => isSaving = true);
-                              await PrivacyConsentService.acceptPolicyVersion(
-                                status.activePolicy.version,
-                                uid: uid,
-                                policyUrl: status.activePolicy.policyUrl,
-                              );
-                              if (dialogContext.mounted) {
-                                Navigator.of(dialogContext).pop(true);
-                              }
-                            },
+                  SoftButton(
+                    filled: true,
+                    radius: 18,
+                    onPressed: (!isChecked || isSaving)
+                        ? null
+                        : () async {
+                            setDialogState(() => isSaving = true);
+                            await PrivacyConsentService.acceptPolicyVersion(
+                              status.activePolicy.version,
+                              uid: uid,
+                              policyUrl: status.activePolicy.policyUrl,
+                            );
+                            if (dialogContext.mounted) {
+                              Navigator.of(dialogContext).pop(true);
+                            }
+                          },
+                    child: Center(
                       child: isSaving
                           ? SizedBox(
                               width: 18,
                               height: 18,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: theme.colorScheme.onPrimary,
+                                color: soft.onAccent,
                               ),
                             )
-                          : const Text(
-                              'Принять и продолжить',
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
+                          : const Text('Принять и продолжить'),
                     ),
                   ),
                 ],
@@ -262,228 +262,218 @@ class PrivacyConsentUi {
     final cachedStatus = await PrivacyConsentService.getCachedConsentStatus();
     if (!context.mounted) return;
 
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final primary = theme.colorScheme.primary;
-    final textPrimary =
-        isDark ? AppTheme.darkTextPrimary : AppTheme.parentTextPrimary;
-    final textSecondary =
-        isDark ? AppTheme.darkTextSecondary : AppTheme.parentTextSecondary;
-    final cardSurface =
-        isDark ? AppTheme.darkSurfaceElevated : AppTheme.parentBackground;
-    final borderColor =
-        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
+    final soft = AppTheme.softOf(context);
 
-    showModalBottomSheet(
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: theme.colorScheme.surface,
+      backgroundColor: soft.background,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       builder: (sheetContext) {
-        PrivacyConsentStatus currentStatus = cachedStatus;
-        bool isCheckingRemote = true;
-        bool didStartCheck = false;
-
-        return StatefulBuilder(
-          builder: (modalContext, setSheetState) {
-            if (!didStartCheck) {
-              didStartCheck = true;
-              Future.microtask(() async {
-                final fresh = await PrivacyConsentService.checkConsentStatus(
-                  uid: uid,
-                );
-                if (!modalContext.mounted) return;
-                setSheetState(() {
-                  currentStatus = fresh;
-                  isCheckingRemote = false;
-                });
-              });
-            }
-
-            final policy = currentStatus.activePolicy;
-            final acceptedVer = currentStatus.acceptedVersion;
-            final isUpToDate = acceptedVer != null &&
-                acceptedVer.isNotEmpty &&
-                acceptedVer == policy.version;
-
-            String formattedDate = '';
-            if (currentStatus.acceptedAtIso != null &&
-                currentStatus.acceptedAtIso!.isNotEmpty) {
-              final dt = DateTime.tryParse(currentStatus.acceptedAtIso!);
-              if (dt != null) {
-                final d = dt.day.toString().padLeft(2, '0');
-                final m = dt.month.toString().padLeft(2, '0');
-                final hh = dt.hour.toString().padLeft(2, '0');
-                final mm = dt.minute.toString().padLeft(2, '0');
-                formattedDate = '$d.$m.${dt.year} в $hh:$mm';
-              }
-            }
-
-            final versionDateLabel =
-                formattedDate.isNotEmpty ? formattedDate : policy.updatedAt;
-
-            return SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: theme.dividerColor,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: primary.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(
-                            Icons.privacy_tip_rounded,
-                            color: primary,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'Политика конфиденциальности',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: textPrimary,
-                            ),
-                          ),
-                        ),
-                        if (isCheckingRemote)
-                          SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: primary,
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: cardSurface,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: borderColor),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Актуальная версия: ${policy.version}'
-                            '${versionDateLabel.isNotEmpty ? ' ($versionDateLabel)' : ''}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13.5,
-                              color: textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            isUpToDate
-                                ? 'Согласие подписано'
-                                : 'Требуется подтверждение актуальной версии',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: isUpToDate
-                                  ? AppTheme.successColor
-                                  : AppTheme.warningColor,
-                            ),
-                          ),
-                          if (policy.summary.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              policy.summary,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: textSecondary,
-                                height: 1.35,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 13,
-                            horizontal: 14,
-                          ),
-                          shape: const RoundedRectangleBorder(
-                            borderRadius: AppTheme.pillRadius,
-                          ),
-                        ),
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          openPolicyUrl(context, policy.policyUrl);
-                        },
-                        icon: const Icon(Icons.open_in_new_rounded, size: 19),
-                        label: const Flexible(
-                          child: Text(
-                            'Ознакомиться',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (!isUpToDate) ...[
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            shape: const RoundedRectangleBorder(
-                              borderRadius: AppTheme.pillRadius,
-                            ),
-                          ),
-                          onPressed: () {
-                            Navigator.pop(sheetContext);
-                            showMandatoryConsentDialog(
-                              context,
-                              currentStatus,
-                              uid: uid,
-                            );
-                          },
-                          child: const Text('Подписать актуальную версию'),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            );
-          },
+        return _PolicyViewerSheetBody(
+          initialStatus: cachedStatus,
+          uid: uid,
         );
       },
+    );
+  }
+
+  static String _formatAcceptedAt(String? iso) {
+    if (iso == null || iso.isEmpty) return '';
+    final dt = DateTime.tryParse(iso);
+    if (dt == null) return '';
+    final d = dt.day.toString().padLeft(2, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    return '$d.$m.${dt.year} в $hh:$mm';
+  }
+}
+
+class _PolicyViewerSheetBody extends StatefulWidget {
+  final PrivacyConsentStatus initialStatus;
+  final String uid;
+
+  const _PolicyViewerSheetBody({
+    required this.initialStatus,
+    required this.uid,
+  });
+
+  @override
+  State<_PolicyViewerSheetBody> createState() => _PolicyViewerSheetBodyState();
+}
+
+class _PolicyViewerSheetBodyState extends State<_PolicyViewerSheetBody> {
+  late PrivacyConsentStatus _currentStatus;
+  bool _isCheckingRemote = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentStatus = widget.initialStatus;
+    unawaited(_refreshStatus());
+  }
+
+  Future<void> _refreshStatus() async {
+    final fresh = await PrivacyConsentService.checkConsentStatus(
+      uid: widget.uid,
+    );
+    if (!mounted) return;
+    setState(() {
+      _currentStatus = fresh;
+      _isCheckingRemote = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final soft = AppTheme.softOf(context);
+    final policy = _currentStatus.activePolicy;
+    final acceptedVer = _currentStatus.acceptedVersion;
+    final isUpToDate = acceptedVer != null &&
+        acceptedVer.isNotEmpty &&
+        acceptedVer == policy.version;
+
+    final formattedDate =
+        PrivacyConsentUi._formatAcceptedAt(_currentStatus.acceptedAtIso);
+    final versionDateLabel =
+        formattedDate.isNotEmpty ? formattedDate : policy.updatedAt;
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: soft.textSecondary.withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                SoftSurface(
+                  radius: 14,
+                  padding: const EdgeInsets.all(10),
+                  child: Icon(
+                    Icons.privacy_tip_rounded,
+                    color: soft.accent,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Политика конфиденциальности',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: soft.textPrimary,
+                    ),
+                  ),
+                ),
+                if (_isCheckingRemote)
+                  SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: soft.accent,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            SoftInsetBox(
+              radius: 18,
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Актуальная версия: ${policy.version}'
+                    '${versionDateLabel.isNotEmpty ? ' ($versionDateLabel)' : ''}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
+                      color: soft.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    isUpToDate
+                        ? 'Согласие подписано'
+                        : 'Требуется подтверждение актуальной версии',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: isUpToDate
+                          ? AppTheme.successColor
+                          : AppTheme.warningColor,
+                    ),
+                  ),
+                  if (policy.summary.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      policy.summary,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: soft.textSecondary,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            SoftButton(
+              filled: true,
+              radius: 18,
+              onPressed: () {
+                Navigator.pop(context);
+                unawaited(
+                  PrivacyConsentUi.openPolicyUrl(context, policy.policyUrl),
+                );
+              },
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.open_in_new_rounded, size: 19),
+                  SizedBox(width: 8),
+                  Text('Ознакомиться'),
+                ],
+              ),
+            ),
+            if (!isUpToDate) ...[
+              const SizedBox(height: 10),
+              SoftButton(
+                radius: 18,
+                onPressed: () {
+                  final statusSnapshot = _currentStatus;
+                  Navigator.pop(context);
+                  unawaited(
+                    PrivacyConsentUi.showMandatoryConsentDialog(
+                      context,
+                      statusSnapshot,
+                      uid: widget.uid,
+                    ),
+                  );
+                },
+                child: const Center(child: Text('Подписать актуальную версию')),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

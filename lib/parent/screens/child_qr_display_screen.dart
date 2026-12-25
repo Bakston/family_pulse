@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:firebase_database/firebase_database.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/services/app_log_service.dart';
+import '../../features/widgets/soft_surface.dart';
 
 class ChildQrDisplayScreen extends StatefulWidget {
   final String childId;
@@ -19,149 +24,247 @@ class ChildQrDisplayScreen extends StatefulWidget {
 }
 
 class _ChildQrDisplayScreenState extends State<ChildQrDisplayScreen> {
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final bgColor = isDark ? AppTheme.darkBackground : AppTheme.parentBackground;
-    final surfaceColor =
-        isDark ? AppTheme.darkSurface : AppTheme.parentSurface;
-    final borderColor =
-        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
-    final textPrimary =
-        isDark ? AppTheme.darkTextPrimary : AppTheme.parentTextPrimary;
+  bool _successDialogShown = false;
 
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: IconThemeData(color: textPrimary),
-        title: Text(
-          'Привязка: ${widget.childName}',
-          style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold),
-        ),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              'Отсканируйте этот QR-код с помощью устройства ребёнка',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16, color: textPrimary),
-            ),
-            const SizedBox(height: 32),
-
-            // Карточка с QR-кодом
-            Center(
-              child: Card(
-                elevation: 0,
-                color: surfaceColor,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  side: BorderSide(color: borderColor, width: 1),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(24.0),
-                  child: QrImageView(
-                    data: widget.childId,
-                    version: QrVersions.auto,
-                    size: 240.0,
-                    gapless: false,
-                    backgroundColor: Colors.white,
-                    eyeStyle: const QrEyeStyle(
-                      eyeShape: QrEyeShape.square,
-                      color: Colors.black,
-                    ),
-                    dataModuleStyle: const QrDataModuleStyle(
-                      dataModuleShape: QrDataModuleShape.square,
-                      color: Colors.black,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 40),
-
-            // Индикатор ожидания привязки в реальном времени
-            StreamBuilder<DatabaseEvent>(
-              stream: FirebaseDatabase.instance
-                  .ref('children/${widget.childId}/isLinked')
-                  .onValue,
-              builder: (context, snapshot) {
-                if (snapshot.hasData && snapshot.data!.snapshot.value == true) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) {
-                      _showSuccessDialog();
-                    }
-                  });
-                }
-
-                return Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: textPrimary,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      'Ожидание привязки устройства...',
-                      style: TextStyle(color: textPrimary, fontSize: 15),
-                    ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 40),
-
-            // Кнопка возврата назад
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
-                foregroundColor: textPrimary,
-                side: BorderSide(color: borderColor, width: 1.2),
-                shape: const RoundedRectangleBorder(
-                  borderRadius: AppTheme.pillRadius,
-                ),
-              ),
-              onPressed: () => Navigator.pop(context),
-              child: const Text(
-                'Назад на панель',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
-      ),
+  Future<void> _copyChildId() async {
+    await Clipboard.setData(ClipboardData(text: widget.childId));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('ID ребёнка скопирован')),
     );
   }
 
-  /// Показываем диалог успешной привязки
   void _showSuccessDialog() {
-    showDialog(
+    if (_successDialogShown || !mounted) return;
+    _successDialogShown = true;
+
+    final soft = AppTheme.softOf(context);
+    showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: const Text('Успешно!'),
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: soft.background,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            const Icon(
+              Icons.check_circle_rounded,
+              color: AppTheme.successColor,
+            ),
+            const SizedBox(width: 8),
+            Text('Успешно!', style: TextStyle(color: soft.textPrimary)),
+          ],
+        ),
         content: Text(
           'Устройство ребёнка (${widget.childName}) успешно привязано к семье.',
+          style: TextStyle(color: soft.textSecondary),
         ),
         actions: [
           FilledButton(
             onPressed: () {
-              Navigator.pop(context); // закрыть диалог
+              Navigator.pop(dialogContext); // закрыть диалог
               Navigator.pop(context); // закрыть экран QR
             },
             child: const Text('ОК'),
           ),
         ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final soft = AppTheme.softOf(context);
+
+    return Scaffold(
+      backgroundColor: soft.background,
+      appBar: AppBar(
+        centerTitle: true,
+        elevation: 0,
+        backgroundColor: soft.background,
+        iconTheme: IconThemeData(color: soft.textPrimary),
+        title: Text(
+          'ПРИВЯЗКА: ${widget.childName.toUpperCase()}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.7,
+            color: soft.textPrimary,
+          ),
+        ),
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SoftSurface(
+                radius: 20,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.qr_code_scanner_rounded,
+                      color: soft.accent,
+                      size: 24,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Отсканируйте этот QR-код с помощью устройства ребёнка.',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          height: 1.35,
+                          color: soft.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 22),
+
+              // Карточка с QR-кодом
+              Center(
+                child: SoftSurface(
+                  radius: 28,
+                  padding: const EdgeInsets.all(20),
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: QrImageView(
+                      data: widget.childId,
+                      version: QrVersions.auto,
+                      size: 224,
+                      gapless: false,
+                      backgroundColor: Colors.white,
+                      eyeStyle: const QrEyeStyle(
+                        eyeShape: QrEyeShape.square,
+                        color: Colors.black,
+                      ),
+                      dataModuleStyle: const QrDataModuleStyle(
+                        dataModuleShape: QrDataModuleShape.square,
+                        color: Colors.black,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+
+              // ID ребёнка с быстрым копированием
+              SoftInsetBox(
+                radius: 16,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SelectableText(
+                        widget.childId,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: soft.textSecondary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Скопировать ID',
+                      icon: Icon(
+                        Icons.copy_rounded,
+                        size: 19,
+                        color: soft.accent,
+                      ),
+                      onPressed: () => unawaited(_copyChildId()),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+
+              // Индикатор ожидания привязки в реальном времени
+              StreamBuilder<DatabaseEvent>(
+                stream: FirebaseDatabase.instance
+                    .ref('children/${widget.childId}/isLinked')
+                    .onValue,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    AppLogService.error(
+                      'CHILD_QR_LINK',
+                      snapshot.error!,
+                      snapshot.stackTrace,
+                    );
+                  }
+
+                  if (snapshot.hasData &&
+                      snapshot.data!.snapshot.value == true) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      _showSuccessDialog();
+                    });
+                  }
+
+                  return SoftInsetBox(
+                    radius: 18,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: soft.accent,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: Text(
+                            'Ожидание привязки устройства...',
+                            style: TextStyle(
+                              color: soft.textPrimary,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 22),
+
+              SoftButton(
+                filled: true,
+                radius: 18,
+                onPressed: () => unawaited(_copyChildId()),
+                child: const Center(child: Text('Скопировать ID')),
+              ),
+              const SizedBox(height: 10),
+              SoftButton(
+                radius: 18,
+                onPressed: () => Navigator.pop(context),
+                child: const Center(child: Text('Закрыть')),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

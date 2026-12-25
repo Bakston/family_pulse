@@ -6,6 +6,7 @@ import '../../child/screens/child_panel_screen.dart';
 import '../../core/app_theme.dart';
 import '../../core/services/app_log_service.dart';
 import '../../core/services/parent_security_service.dart';
+import '../../features/widgets/soft_surface.dart';
 import '../../parent/screens/parent_lock_screen.dart';
 import '../../parent/screens/parent_panel_screen.dart';
 import 'welcome_screen.dart';
@@ -38,7 +39,7 @@ class _InitialSessionWrapperState extends State<InitialSessionWrapper> {
       var userUid = prefs.getString('user_uid')?.trim();
       final hasPin = await ParentSecurityService.hasPin();
 
-      // Если анонимная/Firebase-сессия отсутствует и нет PIN-кода — не оставляем «пустой» режим родителя
+      // Если сессия отсутствует и нет PIN-кода — не оставляем «пустой» режим родителя.
       if (userType == 'parent' &&
           (userUid == null || userUid.isEmpty) &&
           !hasPin &&
@@ -53,9 +54,9 @@ class _InitialSessionWrapperState extends State<InitialSessionWrapper> {
         userType = 'parent';
       }
 
-      final childId = (prefs.getString('saved_child_id') ??
-              prefs.getString('child_id'))
-          ?.trim();
+      final childId =
+          (prefs.getString('saved_child_id') ?? prefs.getString('child_id'))
+              ?.trim();
       final childName =
           (prefs.getString('saved_child_name') ?? 'Ребёнок').trim();
 
@@ -83,15 +84,16 @@ class _InitialSessionWrapperState extends State<InitialSessionWrapper> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final soft = AppTheme.softOf(context);
 
     if (_isLoading) {
       return Scaffold(
-        backgroundColor: isDark ? AppTheme.darkBackground : Colors.black,
+        backgroundColor: soft.background,
         body: Center(
-          child: CircularProgressIndicator(
-            color: theme.colorScheme.primary,
+          child: SoftSurface(
+            radius: 28,
+            padding: const EdgeInsets.all(24),
+            child: CircularProgressIndicator(color: soft.accent),
           ),
         ),
       );

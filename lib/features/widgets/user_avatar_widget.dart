@@ -3,17 +3,22 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/app_theme.dart';
+import '../../core/services/app_log_service.dart';
 import '../../core/services/github_update_service.dart';
+import 'soft_surface.dart';
 
 class UserAvatarWidget extends StatefulWidget {
   final String? avatarBase64;
   final double radius;
   final IconData fallbackIcon;
-  final Color fallbackBackgroundColor;
-  final Color fallbackIconColor;
+  final Color? fallbackBackgroundColor;
+  final Color? fallbackIconColor;
   final double borderWidth;
-  final Color borderColor;
+  final Color? borderColor;
   final bool showShadow;
+  final String role;
+  final String gender;
   final ValueNotifier<UpdateActivityState>? updateNotifier;
 
   const UserAvatarWidget({
@@ -21,11 +26,13 @@ class UserAvatarWidget extends StatefulWidget {
     required this.avatarBase64,
     this.radius = 20,
     this.fallbackIcon = Icons.person,
-    this.fallbackBackgroundColor = Colors.blue,
-    this.fallbackIconColor = Colors.white,
+    this.fallbackBackgroundColor,
+    this.fallbackIconColor,
     this.borderWidth = 0,
-    this.borderColor = Colors.white,
+    this.borderColor,
     this.showShadow = true,
+    this.role = 'parent',
+    this.gender = 'boy',
     this.updateNotifier,
   });
 
@@ -79,25 +86,27 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
         return;
       }
       _cachedBytes = base64Decode(cleanBase64);
-    } catch (e) {
-      debugPrint('Ошибка декодирования Base64 аватарки: $e');
+    } catch (e, st) {
+      AppLogService.error('AVATAR_DECODE', 'Ошибка декодирования Base64: $e', st);
       _cachedBytes = null;
     }
   }
 
-  Widget _buildFallbackCircle() {
+  Widget _buildFallbackCircle(SoftThemeExtension soft) {
+    final bg = widget.fallbackBackgroundColor ?? soft.panelSurface;
+    final fg = widget.fallbackIconColor ?? soft.accent;
     return CircleAvatar(
       radius: widget.radius,
-      backgroundColor: widget.fallbackBackgroundColor,
+      backgroundColor: bg,
       child: Icon(
         widget.fallbackIcon,
         size: widget.radius * 1.1,
-        color: widget.fallbackIconColor,
+        color: fg,
       ),
     );
   }
 
-  Widget _buildBaseAvatar() {
+  Widget _buildBaseAvatar(SoftThemeExtension soft) {
     if (_isNetwork && _lastRaw != null) {
       return ClipOval(
         child: Image.network(
@@ -105,7 +114,7 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
           width: widget.radius * 2,
           height: widget.radius * 2,
           fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => _buildFallbackCircle(),
+          errorBuilder: (_, _, _) => _buildFallbackCircle(soft),
         ),
       );
     }
@@ -118,41 +127,46 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
           height: widget.radius * 2,
           fit: BoxFit.cover,
           errorBuilder: (context, error, stackTrace) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted && !_memoryImageFailed) {
-                setState(() => _memoryImageFailed = true);
-              }
-            });
-            return _buildFallbackCircle();
+            if (!_memoryImageFailed) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && !_memoryImageFailed) {
+                  setState(() => _memoryImageFailed = true);
+                }
+              });
+            }
+            return _buildFallbackCircle(soft);
           },
         ),
       );
     }
 
-    return _buildFallbackCircle();
+    return _buildFallbackCircle(soft);
   }
 
-  Widget _buildStaticAvatar() {
-    final avatar = _buildBaseAvatar();
+  Widget _buildStaticAvatar(SoftThemeExtension soft) {
+    final avatar = _buildBaseAvatar(soft);
 
     if (widget.borderWidth > 0) {
+      final effectiveBorder = widget.borderColor ?? soft.border;
       return Container(
+        padding: EdgeInsets.all(widget.borderWidth),
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(
-            color: widget.borderColor,
-            width: widget.borderWidth,
-          ),
+          color: soft.surface,
+          border: Border.all(color: effectiveBorder, width: 1.5),
           boxShadow: widget.showShadow
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.25),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ]
+              ? soft.outsetShadows(blur: 10, offset: 4, strength: 0.75)
               : null,
         ),
+        child: avatar,
+      );
+    }
+
+    if (widget.showShadow) {
+      return SoftAvatarRing(
+        size: widget.radius * 2 + 4,
+        role: widget.role,
+        gender: widget.gender,
         child: avatar,
       );
     }
@@ -162,9 +176,14 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final soft = AppTheme.softOf(
+      context,
+      role: widget.role,
+      gender: widget.gender,
+    );
     final notifier = widget.updateNotifier;
     if (notifier == null) {
-      return _buildStaticAvatar();
+      return _buildStaticAvatar(soft);
     }
 
     final size = ((widget.radius + widget.borderWidth) * 2).clamp(24.0, 240.0);
@@ -173,20 +192,18 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
     return ValueListenableBuilder<UpdateActivityState>(
       valueListenable: notifier,
       builder: (context, state, _) {
-        if (state.stage == UpdateActivityStage.idle) {
-          return _buildStaticAvatar();
+        if (!state.isActive) {
+          return _buildStaticAvatar(soft);
         }
 
-        final isDownloading = state.stage == UpdateActivityStage.downloading;
+        final isDownloading = state.isDownloading;
         final rawProgress = state.progress ?? (isDownloading ? 0.0 : 1.0);
         final clampedProgress =
             rawProgress.isFinite ? rawProgress.clamp(0.0, 1.0) : 0.0;
 
         final ringColor =
-            isDownloading ? Colors.blue.shade500 : Colors.green.shade600;
-        final bgColor = isDownloading
-            ? Colors.blue.shade700.withValues(alpha: 0.92)
-            : Colors.green.shade700.withValues(alpha: 0.92);
+            isDownloading ? soft.accent : AppTheme.successColor;
+        final bgColor = ringColor.withValues(alpha: 0.92);
         final icon = isDownloading
             ? Icons.download_rounded
             : Icons.system_update_rounded;
@@ -215,7 +232,7 @@ class _UserAvatarWidgetState extends State<UserAvatarWidget> {
                   alignment: Alignment.center,
                   child: Icon(
                     icon,
-                    color: Colors.white,
+                    color: soft.onAccent,
                     size: innerSize * 0.48,
                   ),
                 ),

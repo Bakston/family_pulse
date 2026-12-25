@@ -580,7 +580,6 @@ class _ChildPanelScreenState extends State<ChildPanelScreen>
           currentUserId: _childId,
           currentUserName: currentName,
           currentUserRole: 'child',
-          childGender: currentGender,
           allFamilyMemberIds: memberIds,
         ),
       ),

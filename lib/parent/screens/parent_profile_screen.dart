@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:firebase_database/firebase_database.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -6,7 +9,7 @@ import '../../core/app_theme.dart';
 import '../../core/services/app_log_service.dart';
 import '../../core/services/parent_security_service.dart';
 import '../../features/auth/initial_session_wrapper.dart';
-import '../../features/widgets/profile_editor_card.dart';
+import '../../features/widgets/soft_surface.dart';
 
 class ParentProfileScreen extends StatefulWidget {
   const ParentProfileScreen({super.key});
@@ -16,6 +19,8 @@ class ParentProfileScreen extends StatefulWidget {
 }
 
 class _ParentProfileScreenState extends State<ParentProfileScreen> {
+  static const List<String> _availableRoles = ['Мама', 'Папа'];
+
   String _uid = '';
   String _name = '';
   String _role = 'Папа';
@@ -28,6 +33,8 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
 
   bool _isBioSupported = false;
   bool _isBioEnabled = true;
+  bool _obscurePassword = true;
+  bool _obscurePin = true;
 
   bool _isLoading = true;
   bool _isSaving = false;
@@ -48,14 +55,16 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
     String avatarHash = prefs.getString('user_avatar_hash') ?? '';
     String login = '';
     String password = '';
-    String pin = prefs.getString('parent_security_pin') ??
+    String pin =
+        prefs.getString('parent_security_pin') ??
         prefs.getString('saved_device_pin') ??
         '';
 
     if (uid.isNotEmpty) {
       try {
-        final snapshot =
-            await FirebaseDatabase.instance.ref('users/$uid').get();
+        final snapshot = await FirebaseDatabase.instance
+            .ref('users/$uid')
+            .get();
         final rawValue = snapshot.value;
         if (snapshot.exists && rawValue is Map) {
           final data = Map<dynamic, dynamic>.from(rawValue);
@@ -86,7 +95,7 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
     setState(() {
       _uid = uid;
       _name = name;
-      _role = role;
+      _role = _availableRoles.contains(role) ? role : 'Папа';
       _birthDate = birthDate;
       _login = login;
       _password = password;
@@ -166,17 +175,23 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
   void _confirmDeleteProfileWithPassword() {
     final confirmController = TextEditingController();
     final bool hasPassword = _savedDbPassword.isNotEmpty;
-    final errorColor = Theme.of(context).colorScheme.error;
+    final soft = AppTheme.softOf(context);
 
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        backgroundColor: soft.background,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [
-            Icon(Icons.warning_amber_rounded, color: errorColor),
+            const Icon(Icons.warning_amber_rounded, color: AppTheme.errorColor),
             const SizedBox(width: 8),
-            const Expanded(child: Text('Удаление профиля')),
+            Expanded(
+              child: Text(
+                'Удаление профиля',
+                style: TextStyle(color: soft.textPrimary),
+              ),
+            ),
           ],
         ),
         content: Column(
@@ -187,16 +202,22 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
               hasPassword
                   ? 'Это действие необратимо удалит ваш аккаунт из базы данных. Для подтверждения введите пароль от аккаунта:'
                   : 'Пароль аккаунта ещё не задан. Для подтверждения удаления введите слово УДАЛИТЬ:',
+              style: TextStyle(color: soft.textSecondary),
             ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: confirmController,
-              autofocus: true,
-              obscureText: hasPassword,
-              decoration: InputDecoration(
-                labelText: hasPassword ? 'Пароль аккаунта' : 'Введите УДАЛИТЬ',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+            const SizedBox(height: 14),
+            SoftInsetBox(
+              radius: 14,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: TextField(
+                controller: confirmController,
+                autofocus: true,
+                obscureText: hasPassword,
+                style: TextStyle(color: soft.textPrimary),
+                decoration: InputDecoration(
+                  border: InputBorder.none,
+                  labelText: hasPassword
+                      ? 'Пароль аккаунта'
+                      : 'Введите УДАЛИТЬ',
                 ),
               ),
             ),
@@ -205,11 +226,11 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Отмена'),
+            child: Text('Отмена', style: TextStyle(color: soft.textSecondary)),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: errorColor,
+              backgroundColor: AppTheme.errorColor,
               foregroundColor: Colors.white,
             ),
             onPressed: () {
@@ -281,75 +302,709 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
       AppLogService.error('PROFILE_DELETE', 'Ошибка удаления профиля: $e', st);
       if (!mounted) return;
       setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Не удалось удалить профиль: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Не удалось удалить профиль: $e')));
+    }
+  }
+
+  Future<void> _pickBirthDate() async {
+    final now = DateTime.now();
+    final initial =
+        _parseBirthDate(_birthDate) ?? DateTime(now.year - 30, 1, 1);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(1940),
+      lastDate: DateTime(now.year - 14),
+    );
+    if (picked == null || !mounted) return;
+    final dd = picked.day.toString().padLeft(2, '0');
+    final mm = picked.month.toString().padLeft(2, '0');
+    setState(() => _birthDate = '$dd.$mm.${picked.year}');
+  }
+
+  DateTime? _parseBirthDate(String raw) {
+    final parts = raw.trim().split('.');
+    if (parts.length != 3) return null;
+    final d = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    final y = int.tryParse(parts[2]);
+    if (d == null || m == null || y == null) return null;
+    return DateTime(y, m, d);
+  }
+
+  Future<void> _editTextDialog({
+    required String title,
+    required String initialValue,
+    required ValueChanged<String> onApply,
+    TextInputType keyboardType = TextInputType.text,
+    List<TextInputFormatter>? inputFormatters,
+    bool obscureText = false,
+  }) async {
+    final soft = AppTheme.softOf(context);
+    final controller = TextEditingController(text: initialValue);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: soft.background,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(title, style: TextStyle(color: soft.textPrimary)),
+        content: SoftInsetBox(
+          radius: 14,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: TextField(
+            controller: controller,
+            autofocus: true,
+            keyboardType: keyboardType,
+            inputFormatters: inputFormatters,
+            obscureText: obscureText,
+            style: TextStyle(color: soft.textPrimary),
+            decoration: const InputDecoration(border: InputBorder.none),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text('Отмена', style: TextStyle(color: soft.textSecondary)),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: const Text('Применить'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (result != null && mounted) {
+      onApply(result);
+    }
+  }
+
+  Future<void> _editAvatarDialog() async {
+    final soft = AppTheme.softOf(context);
+    final controller = TextEditingController(text: _avatarHash);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: soft.background,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          'Аватар (base64)',
+          style: TextStyle(color: soft.textPrimary),
+        ),
+        content: SoftInsetBox(
+          radius: 14,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: TextField(
+            controller: controller,
+            maxLines: 4,
+            style: TextStyle(color: soft.textPrimary, fontSize: 12),
+            decoration: const InputDecoration(
+              border: InputBorder.none,
+              hintText: 'Вставьте base64 или оставьте пустым',
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, ''),
+            child: Text(
+              'Сбросить',
+              style: TextStyle(color: soft.textSecondary),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text('Отмена', style: TextStyle(color: soft.textSecondary)),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (result != null && mounted) {
+      setState(() => _avatarHash = result);
+    }
+  }
+
+  Uint8List? _decodeAvatarBytes(String raw) {
+    if (raw.trim().isEmpty) return null;
+    try {
+      final cleaned = raw.contains(',') ? raw.split(',').last : raw;
+      return base64Decode(cleaned.trim());
+    } catch (_) {
+      return null;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final bgColor = isDark ? AppTheme.darkBackground : AppTheme.parentBackground;
-    final textPrimary =
-        isDark ? AppTheme.darkTextPrimary : AppTheme.parentTextPrimary;
+    final soft = AppTheme.softOf(context);
+    final avatarBytes = _decodeAvatarBytes(_avatarHash);
+    final displayName = _name.trim().isEmpty ? 'Родитель' : _name.trim();
+    final displayBirthDate = _birthDate.trim().isEmpty
+        ? 'Не указана'
+        : _birthDate.trim();
 
     return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        title: Text(
-          'Профиль',
-          style: TextStyle(
-            color: textPrimary,
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+      backgroundColor: soft.background,
+      body: SafeArea(
+        child: _isLoading
+            ? Center(child: CircularProgressIndicator(color: soft.accent))
+            : Column(
+                children: [
+                  _TopProfileBar(
+                    title: 'Профиль',
+                    onDelete: _isSaving
+                        ? null
+                        : _confirmDeleteProfileWithPassword,
+                  ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _IdentityPanel(
+                            name: displayName,
+                            role: _role,
+                            birthDate: displayBirthDate,
+                            avatarBytes: avatarBytes,
+                            onAvatarTap: _editAvatarDialog,
+                          ),
+                          const SizedBox(height: 16),
+                          _SettingsPanel(
+                            name: _name,
+                            role: _role,
+                            availableRoles: _availableRoles,
+                            birthDate: _birthDate,
+                            login: _login,
+                            password: _password,
+                            obscurePassword: _obscurePassword,
+                            pin: _pin,
+                            obscurePin: _obscurePin,
+                            showBiometricToggle: _isBioSupported,
+                            biometricValue: _isBioEnabled,
+                            onNameTap: () => _editTextDialog(
+                              title: 'Имя',
+                              initialValue: _name,
+                              onApply: (v) => setState(() => _name = v),
+                            ),
+                            onRoleChanged: (role) =>
+                                setState(() => _role = role),
+                            onBirthDateTap: _pickBirthDate,
+                            onLoginTap: () => _editTextDialog(
+                              title: 'Логин',
+                              initialValue: _login,
+                              keyboardType: TextInputType.emailAddress,
+                              onApply: (v) => setState(() => _login = v),
+                            ),
+                            onPasswordTap: () => _editTextDialog(
+                              title: 'Пароль',
+                              initialValue: _password,
+                              obscureText: _obscurePassword,
+                              onApply: (v) => setState(() => _password = v),
+                            ),
+                            onToggleObscurePassword: () => setState(
+                              () => _obscurePassword = !_obscurePassword,
+                            ),
+                            onPinTap: () => _editTextDialog(
+                              title: 'ПИН-код (4 цифры)',
+                              initialValue: _pin,
+                              keyboardType: TextInputType.number,
+                              obscureText: _obscurePin,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                                LengthLimitingTextInputFormatter(4),
+                              ],
+                              onApply: (v) => setState(() => _pin = v),
+                            ),
+                            onToggleObscurePin: () =>
+                                setState(() => _obscurePin = !_obscurePin),
+                            onBiometricChanged: (v) =>
+                                setState(() => _isBioEnabled = v),
+                          ),
+                          const SizedBox(height: 18),
+                          SoftButton(
+                            filled: true,
+                            radius: 18,
+                            onPressed: _isSaving ? null : _saveProfile,
+                            child: Center(
+                              child: _isSaving
+                                  ? SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.2,
+                                        color: soft.onAccent,
+                                      ),
+                                    )
+                                  : const Text('Сохранить изменения'),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          SoftButton(
+                            radius: 18,
+                            onPressed: _isSaving
+                                ? null
+                                : () => Navigator.pop(context),
+                            child: const Center(child: Text('Закрыть')),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
       ),
-      body: _isLoading
-          ? Center(child: CircularProgressIndicator(color: textPrimary))
-          : SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                child: ProfileEditorCard(
-                  name: _name,
-                  role: _role,
-                  birthDate: _birthDate,
-                  login: _login,
-                  password: _password,
-                  pin: _pin,
-                  avatarHash: _avatarHash,
-                  showPinField: true,
-                  showBiometricToggle: _isBioSupported,
-                  biometricValue: _isBioEnabled,
-                  onBiometricChanged: (val) =>
-                      setState(() => _isBioEnabled = val),
-                  availableRoles: const ['Мама', 'Папа'],
-                  defaultDisplayName: 'Родитель',
-                  fallbackAvatarIcon: Icons.person,
-                  accentColor: theme.colorScheme.primary,
-                  initialBirthDate: DateTime(now.year - 30, 1, 1),
-                  firstBirthDate: DateTime(1940),
-                  lastBirthDate: DateTime(now.year - 14),
-                  isSaving: _isSaving,
-                  onNameChanged: (v) => setState(() => _name = v),
-                  onRoleChanged: (v) => setState(() => _role = v),
-                  onBirthDateChanged: (v) => setState(() => _birthDate = v),
-                  onLoginChanged: (v) => setState(() => _login = v),
-                  onPasswordChanged: (v) => setState(() => _password = v),
-                  onPinChanged: (v) => setState(() => _pin = v),
-                  onAvatarChanged: (v) => setState(() => _avatarHash = v),
-                  onSave: _saveProfile,
-                  onClose: () => Navigator.pop(context),
-                  onDelete: _confirmDeleteProfileWithPassword,
+    );
+  }
+}
+
+class _TopProfileBar extends StatelessWidget {
+  final String title;
+  final VoidCallback? onDelete;
+
+  const _TopProfileBar({required this.title, this.onDelete});
+
+  @override
+  Widget build(BuildContext context) {
+    final soft = AppTheme.softOf(context);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      child: SizedBox(
+        height: 58,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                color: soft.textPrimary,
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            Align(
+              alignment: Alignment.bottomRight,
+              child: SoftSurface(
+                radius: 14,
+                padding: EdgeInsets.zero,
+                borderColor: AppTheme.errorColor.withValues(alpha: 0.45),
+                onTap: onDelete,
+                child: const SizedBox(
+                  width: 38,
+                  height: 38,
+                  child: Icon(
+                    Icons.delete_outline_rounded,
+                    color: AppTheme.errorColor,
+                    size: 20,
+                  ),
                 ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _IdentityPanel extends StatelessWidget {
+  final String name;
+  final String role;
+  final String birthDate;
+  final Uint8List? avatarBytes;
+  final VoidCallback onAvatarTap;
+
+  const _IdentityPanel({
+    required this.name,
+    required this.role,
+    required this.birthDate,
+    required this.avatarBytes,
+    required this.onAvatarTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final soft = AppTheme.softOf(context);
+
+    return SoftSurface(
+      radius: 24,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: onAvatarTap,
+            child: Stack(
+              children: [
+                SoftAvatarRing(
+                  size: 76,
+                  online: true,
+                  child: avatarBytes != null
+                      ? Image.memory(avatarBytes!, fit: BoxFit.cover)
+                      : Icon(
+                          Icons.person_rounded,
+                          size: 38,
+                          color: soft.accent,
+                        ),
+                ),
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: soft.accent,
+                    ),
+                    child: Icon(
+                      Icons.edit_rounded,
+                      size: 13,
+                      color: soft.onAccent,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: soft.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.family_restroom_rounded,
+                      size: 15,
+                      color: soft.accent,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      role,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: soft.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.cake_outlined,
+                      size: 15,
+                      color: soft.textSecondary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      birthDate,
+                      style: TextStyle(fontSize: 13, color: soft.textSecondary),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsPanel extends StatelessWidget {
+  final String name;
+  final String role;
+  final List<String> availableRoles;
+  final String birthDate;
+  final String login;
+  final String password;
+  final bool obscurePassword;
+  final String pin;
+  final bool obscurePin;
+  final bool showBiometricToggle;
+  final bool biometricValue;
+  final VoidCallback onNameTap;
+  final ValueChanged<String> onRoleChanged;
+  final VoidCallback onBirthDateTap;
+  final VoidCallback onLoginTap;
+  final VoidCallback onPasswordTap;
+  final VoidCallback onToggleObscurePassword;
+  final VoidCallback onPinTap;
+  final VoidCallback onToggleObscurePin;
+  final ValueChanged<bool> onBiometricChanged;
+
+  const _SettingsPanel({
+    required this.name,
+    required this.role,
+    required this.availableRoles,
+    required this.birthDate,
+    required this.login,
+    required this.password,
+    required this.obscurePassword,
+    required this.pin,
+    required this.obscurePin,
+    required this.showBiometricToggle,
+    required this.biometricValue,
+    required this.onNameTap,
+    required this.onRoleChanged,
+    required this.onBirthDateTap,
+    required this.onLoginTap,
+    required this.onPasswordTap,
+    required this.onToggleObscurePassword,
+    required this.onPinTap,
+    required this.onToggleObscurePin,
+    required this.onBiometricChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final soft = AppTheme.softOf(context);
+    final maskedPassword = password.isEmpty
+        ? 'Не задан'
+        : (obscurePassword ? '•' * password.length.clamp(4, 12) : password);
+    final maskedPin = pin.isEmpty
+        ? 'Не задан'
+        : (obscurePin ? '•' * pin.length : pin);
+
+    return SoftSurface(
+      radius: 24,
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        children: [
+          _SettingRow(
+            icon: Icons.badge_outlined,
+            label: 'Имя',
+            value: name.trim().isEmpty ? 'Указать' : name.trim(),
+            onTap: onNameTap,
+          ),
+          _Divider(soft: soft),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              children: [
+                Icon(Icons.wc_rounded, size: 20, color: soft.accent),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Роль',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: soft.textPrimary,
+                    ),
+                  ),
+                ),
+                Row(
+                  children: availableRoles.map((item) {
+                    final selected = item == role;
+                    return Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: SoftSurface(
+                        radius: 12,
+                        activeAccent: selected,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        onTap: () => onRoleChanged(item),
+                        child: Text(
+                          item,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: selected ? soft.onAccent : soft.textPrimary,
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+          _Divider(soft: soft),
+          _SettingRow(
+            icon: Icons.calendar_today_rounded,
+            label: 'Дата рождения',
+            value: birthDate.trim().isEmpty ? 'Выбрать' : birthDate.trim(),
+            onTap: onBirthDateTap,
+          ),
+          _Divider(soft: soft),
+          _SettingRow(
+            icon: Icons.alternate_email_rounded,
+            label: 'Логин',
+            value: login.trim().isEmpty ? 'Не задан' : login.trim(),
+            onTap: onLoginTap,
+          ),
+          _Divider(soft: soft),
+          _SettingRow(
+            icon: Icons.lock_outline_rounded,
+            label: 'Пароль',
+            value: maskedPassword,
+            onTap: onPasswordTap,
+            trailing: password.isEmpty
+                ? null
+                : IconButton(
+                    icon: Icon(
+                      obscurePassword
+                          ? Icons.visibility_rounded
+                          : Icons.visibility_off_rounded,
+                      size: 19,
+                      color: soft.textSecondary,
+                    ),
+                    onPressed: onToggleObscurePassword,
+                  ),
+          ),
+          _Divider(soft: soft),
+          _SettingRow(
+            icon: Icons.pin_rounded,
+            label: 'ПИН-код (4 цифры)',
+            value: maskedPin,
+            onTap: onPinTap,
+            trailing: pin.isEmpty
+                ? null
+                : IconButton(
+                    icon: Icon(
+                      obscurePin
+                          ? Icons.visibility_rounded
+                          : Icons.visibility_off_rounded,
+                      size: 19,
+                      color: soft.textSecondary,
+                    ),
+                    onPressed: onToggleObscurePin,
+                  ),
+          ),
+          if (showBiometricToggle) ...[
+            _Divider(soft: soft),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: Row(
+                children: [
+                  Icon(Icons.fingerprint_rounded, size: 20, color: soft.accent),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Вход по биометрии',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: soft.textPrimary,
+                      ),
+                    ),
+                  ),
+                  Switch.adaptive(
+                    value: biometricValue,
+                    activeTrackColor: soft.accent,
+                    onChanged: onBiometricChanged,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+  final Widget? trailing;
+
+  const _SettingRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.onTap,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final soft = AppTheme.softOf(context);
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: soft.accent),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: soft.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12.5, color: soft.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            if (trailing != null) ?trailing,
+            Icon(
+              Icons.chevron_right_rounded,
+              color: soft.textSecondary,
+              size: 20,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Divider extends StatelessWidget {
+  final SoftThemeExtension soft;
+
+  const _Divider({required this.soft});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Divider(
+        height: 1,
+        color: soft.shadowDark.withValues(alpha: soft.isDark ? 0.45 : 0.22),
+      ),
     );
   }
 }

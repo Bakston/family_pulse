@@ -1,6 +1,161 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Токены мягкого неоморфного стиля (эталон родительской панели + гендерные акценты).
+@immutable
+class SoftThemeExtension extends ThemeExtension<SoftThemeExtension> {
+  final bool isDark;
+  final Color background;
+  final Color surface;
+  final Color surfaceElevated;
+  final Color panelSurface;
+  final Color accent;
+  final Color onAccent;
+  final Color accentGlow;
+  final Color border;
+  final Color textPrimary;
+  final Color textSecondary;
+  final Color shadowLight;
+  final Color shadowDark;
+
+  const SoftThemeExtension({
+    required this.isDark,
+    required this.background,
+    required this.surface,
+    required this.surfaceElevated,
+    required this.panelSurface,
+    required this.accent,
+    required this.onAccent,
+    required this.accentGlow,
+    required this.border,
+    required this.textPrimary,
+    required this.textSecondary,
+    required this.shadowLight,
+    required this.shadowDark,
+  });
+
+  @override
+  SoftThemeExtension copyWith({
+    bool? isDark,
+    Color? background,
+    Color? surface,
+    Color? surfaceElevated,
+    Color? panelSurface,
+    Color? accent,
+    Color? onAccent,
+    Color? accentGlow,
+    Color? border,
+    Color? textPrimary,
+    Color? textSecondary,
+    Color? shadowLight,
+    Color? shadowDark,
+  }) {
+    return SoftThemeExtension(
+      isDark: isDark ?? this.isDark,
+      background: background ?? this.background,
+      surface: surface ?? this.surface,
+      surfaceElevated: surfaceElevated ?? this.surfaceElevated,
+      panelSurface: panelSurface ?? this.panelSurface,
+      accent: accent ?? this.accent,
+      onAccent: onAccent ?? this.onAccent,
+      accentGlow: accentGlow ?? this.accentGlow,
+      border: border ?? this.border,
+      textPrimary: textPrimary ?? this.textPrimary,
+      textSecondary: textSecondary ?? this.textSecondary,
+      shadowLight: shadowLight ?? this.shadowLight,
+      shadowDark: shadowDark ?? this.shadowDark,
+    );
+  }
+
+  @override
+  SoftThemeExtension lerp(
+    covariant ThemeExtension<SoftThemeExtension>? other,
+    double t,
+  ) {
+    if (other is! SoftThemeExtension) return this;
+    return SoftThemeExtension(
+      isDark: t < 0.5 ? isDark : other.isDark,
+      background: Color.lerp(background, other.background, t) ?? background,
+      surface: Color.lerp(surface, other.surface, t) ?? surface,
+      surfaceElevated: Color.lerp(surfaceElevated, other.surfaceElevated, t) ??
+          surfaceElevated,
+      panelSurface:
+          Color.lerp(panelSurface, other.panelSurface, t) ?? panelSurface,
+      accent: Color.lerp(accent, other.accent, t) ?? accent,
+      onAccent: Color.lerp(onAccent, other.onAccent, t) ?? onAccent,
+      accentGlow: Color.lerp(accentGlow, other.accentGlow, t) ?? accentGlow,
+      border: Color.lerp(border, other.border, t) ?? border,
+      textPrimary: Color.lerp(textPrimary, other.textPrimary, t) ?? textPrimary,
+      textSecondary:
+          Color.lerp(textSecondary, other.textSecondary, t) ?? textSecondary,
+      shadowLight: Color.lerp(shadowLight, other.shadowLight, t) ?? shadowLight,
+      shadowDark: Color.lerp(shadowDark, other.shadowDark, t) ?? shadowDark,
+    );
+  }
+
+  List<BoxShadow> outsetShadows({
+    double blur = 14,
+    double offset = 6,
+    double strength = 1.0,
+  }) {
+    final darkAlpha = (isDark ? 0.55 : 0.65) * strength;
+    final lightAlpha = (isDark ? 0.42 : 0.72) * strength;
+    return [
+      BoxShadow(
+        color: shadowDark.withValues(alpha: darkAlpha.clamp(0.0, 1.0)),
+        blurRadius: blur,
+        offset: Offset(offset, offset),
+      ),
+      BoxShadow(
+        color: shadowLight.withValues(alpha: lightAlpha.clamp(0.0, 1.0)),
+        blurRadius: blur,
+        offset: Offset(-offset * 0.85, -offset * 0.85),
+      ),
+    ];
+  }
+
+  List<BoxShadow> accentGlowShadows({double blur = 10}) {
+    return [
+      BoxShadow(
+        color: accentGlow.withValues(alpha: isDark ? 0.55 : 0.30),
+        blurRadius: isDark ? blur * 0.65 : blur,
+        spreadRadius: isDark ? 0.0 : 0.5,
+      ),
+      BoxShadow(
+        color: accent.withValues(alpha: isDark ? 0.35 : 0.16),
+        blurRadius: isDark ? blur * 1.15 : blur * 1.3,
+        spreadRadius: -1,
+      ),
+      ...outsetShadows(blur: 8, offset: 3, strength: isDark ? 0.55 : 0.7),
+    ];
+  }
+
+  BoxDecoration cardDecoration({
+    double radius = 20,
+    bool pressed = false,
+    bool activeAccent = false,
+    Color? borderOverride,
+  }) {
+    return BoxDecoration(
+      color: activeAccent ? accent : (pressed ? background : surface),
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(
+        color: borderOverride ?? (activeAccent ? accentGlow : border),
+        width: activeAccent || borderOverride != null ? 1.6 : 1.0,
+      ),
+      boxShadow: pressed
+          ? [
+              BoxShadow(
+                color: shadowDark.withValues(alpha: 0.35),
+                blurRadius: 6,
+                offset: const Offset(2, 2),
+              ),
+            ]
+          : (activeAccent ? accentGlowShadows() : outsetShadows()),
+    );
+  }
+}
+
 class AppTheme {
   static const String fontFamily = 'Inter';
   static const String _themeModePrefKey = 'app_theme_mode';
@@ -27,52 +182,86 @@ class AppTheme {
   }
 
   // ====================================================
-  // 1. МАЛЬЧИКОВАЯ ВЕРСИЯ («Кибер-Неон»)
+  // ЭТАЛОННЫЙ МЯГКИЙ НЕОМОРФИЗМ (БАЗА + ГЕНДЕРНЫЕ АКЦЕНТЫ)
   // ====================================================
-  static const Color boyBackground = Color(0xFF0A0E17);
-  static const Color boyGlassPanel = Color(0x99121A2B);
-  static const Color boyPrimaryAccent = Color(0xFF00F0FF);
-  static const Color boySecondaryAccent = Color(0xFF3B82F6);
-  static const Color boyTextPrimary = Color(0xFFFFFFFF);
-  static const Color boyTextSecondary = Color(0xFF8A99AD);
+  static const Color softLightBg = Color(0xFFEAE7DF);
+  static const Color softLightSurface = Color(0xFFF1EFE9);
+  static const Color softLightElevated = Color(0xFFF5F3EE);
+  static const Color softLightPanel = Color(0xFFE2DFD6);
+  static const Color softLightShadowLight = Color(0xFFFAF8F4);
+  static const Color softLightShadowDark = Color(0xFFC9C4B8);
+
+  static const Color softDarkBg = Color(0xFF171B22);
+  static const Color softDarkSurface = Color(0xFF1E232C);
+  static const Color softDarkElevated = Color(0xFF262D38);
+  static const Color softDarkPanel = Color(0xFF12161C);
+  static const Color softDarkShadowLight = Color(0xFF303847);
+  static const Color softDarkShadowDark = Color(0xFF0A0D12);
+
+  // Акценты: родитель/нейтрально — мятный, мальчик — синий, девочка — розовый
+  static const Color mintAccent = Color(0xFF5ECFB1);
+  static const Color mintGlow = Color(0xFF9BE5C8);
+  static const Color boyAccentLight = Color(0xFF3B82F6);
+  static const Color boyAccentDark = Color(0xFF60A5FA);
+  static const Color girlAccentLight = Color(0xFFEC4899);
+  static const Color girlAccentDark = Color(0xFFF472B6);
 
   // ====================================================
-  // 2. ДЕВОЧКОВАЯ ВЕРСИЯ («Кибер-Розовый»)
+  // УСТАРЕВШИЕ ТОКЕНЫ (сохранены для обратной совместимости)
   // ====================================================
+  @Deprecated('Используйте softDarkBg и гендерные акценты SoftThemeExtension')
+  static const Color boyBackground = Color(0xFF0A0E17);
+  @Deprecated('Используйте SoftThemeExtension')
+  static const Color boyGlassPanel = Color(0x99121A2B);
+  @Deprecated('Используйте boyAccentDark / boyAccentLight')
+  static const Color boyPrimaryAccent = Color(0xFF00F0FF);
+  @Deprecated('Используйте SoftThemeExtension')
+  static const Color boySecondaryAccent = Color(0xFF3B82F6);
+  @Deprecated('Используйте darkTextPrimary')
+  static const Color boyTextPrimary = Color(0xFFFFFFFF);
+  @Deprecated('Используйте darkTextSecondary')
+  static const Color boyTextSecondary = Color(0xFF8A99AD);
+
+  @Deprecated('Используйте softDarkBg и гендерные акценты SoftThemeExtension')
   static const Color girlBackground = Color(0xFF100A14);
+  @Deprecated('Используйте SoftThemeExtension')
   static const Color girlGlassPanel = Color(0x991B1221);
+  @Deprecated('Используйте girlAccentDark / girlAccentLight')
   static const Color girlPrimaryAccent = Color(0xFFFF2A85);
+  @Deprecated('Используйте SoftThemeExtension')
   static const Color girlSecondaryAccent = Color(0xFFB83280);
+  @Deprecated('Используйте darkTextPrimary')
   static const Color girlTextPrimary = Color(0xFFFFF5F7);
+  @Deprecated('Используйте darkTextSecondary')
   static const Color girlTextSecondary = Color(0xFFA08C9D);
 
   // ====================================================
-  // 3. РОДИТЕЛЬСКАЯ СВЕТЛАЯ (Bento Tactile Slate)
+  // РОДИТЕЛЬСКАЯ СВЕТЛАЯ (Soft Tactile Mint)
   // ====================================================
-  static const Color parentBackground = Color(0xFFF4F6F9);
-  static const Color parentSurface = Color(0xFFFFFFFF);
+  static const Color parentBackground = softLightBg;
+  static const Color parentSurface = softLightSurface;
   static const Color parentGlassPanel = Color(0x99E8ECE9);
-  static const Color parentPrimaryAccent = Color(0xFF2563EB);
-  static const Color parentSecondaryAccent = Color(0xFF64748B);
-  static const Color parentTextPrimary = Color(0xFF1F2937);
-  static const Color parentTextSecondary = Color(0xFF64748B);
+  static const Color parentPrimaryAccent = mintAccent;
+  static const Color parentSecondaryAccent = Color(0xFF666D75);
+  static const Color parentTextPrimary = Color(0xFF25292E);
+  static const Color parentTextSecondary = Color(0xFF666D75);
 
-  static const Color lightButtonFill = Color(0xFFF9FAFB);
-  static const Color lightButtonBorder = Color(0xFFE5E7EB);
-  static const Color lightButtonText = Color(0xFF1F2937);
+  static const Color lightButtonFill = softLightElevated;
+  static const Color lightButtonBorder = Color(0xFFDCD9D0);
+  static const Color lightButtonText = Color(0xFF25292E);
 
   // ====================================================
-  // 4. РОДИТЕЛЬСКАЯ ТЁМНАЯ (Dark Glass Telemetry)
+  // РОДИТЕЛЬСКАЯ ТЁМНАЯ (Soft Dark Mint)
   // ====================================================
-  static const Color darkBackground = Color(0xFF0B0E14);
-  static const Color darkSurface = Color(0xFF131822);
-  static const Color darkSurfaceElevated = Color(0xFF1A2130);
-  static const Color darkPrimaryAccent = Color(0xFF60A5FA);
+  static const Color darkBackground = softDarkBg;
+  static const Color darkSurface = softDarkSurface;
+  static const Color darkSurfaceElevated = softDarkElevated;
+  static const Color darkPrimaryAccent = mintAccent;
   static const Color darkSecondaryAccent = Color(0xFF94A3B8);
   static const Color darkTextPrimary = Color(0xFFF1F5F9);
   static const Color darkTextSecondary = Color(0xFF94A3B8);
 
-  static const Color darkButtonFill = Color(0xFF1A2130);
+  static const Color darkButtonFill = softDarkElevated;
   static const Color darkButtonBorder = Color(0xFF2B364B);
   static const Color darkButtonText = Color(0xFFE2E8F0);
 
@@ -82,6 +271,80 @@ class AppTheme {
   static const Color errorColor = Color(0xFFEF4444);
 
   static const BorderRadius pillRadius = BorderRadius.all(Radius.circular(999));
+
+  static SoftThemeExtension softExtension({
+    required bool isDark,
+    String role = 'parent',
+    String gender = 'boy',
+  }) {
+    final Color accent;
+    final Color glow;
+    final Color onAccent;
+
+    if (role == 'child') {
+      final isGirl = resolveGenderFromRole(gender) == 'girl';
+      if (isGirl) {
+        accent = isDark ? girlAccentDark : girlAccentLight;
+        glow = const Color(0xFFF9A8D4);
+        onAccent = isDark ? const Color(0xFF2A0919) : Colors.white;
+      } else {
+        accent = isDark ? boyAccentDark : boyAccentLight;
+        glow = const Color(0xFF93C5FD);
+        onAccent = isDark ? const Color(0xFF0A192F) : Colors.white;
+      }
+    } else {
+      accent = mintAccent;
+      glow = mintGlow;
+      onAccent = isDark ? const Color(0xFF0C1A16) : const Color(0xFF0E2620);
+    }
+
+    if (isDark) {
+      return SoftThemeExtension(
+        isDark: true,
+        background: softDarkBg,
+        surface: softDarkSurface,
+        surfaceElevated: softDarkElevated,
+        panelSurface: softDarkPanel,
+        accent: accent,
+        onAccent: onAccent,
+        accentGlow: glow,
+        border: const Color(0x26FFFFFF),
+        textPrimary: darkTextPrimary,
+        textSecondary: darkTextSecondary,
+        shadowLight: softDarkShadowLight,
+        shadowDark: softDarkShadowDark,
+      );
+    }
+
+    return SoftThemeExtension(
+      isDark: false,
+      background: softLightBg,
+      surface: softLightSurface,
+      surfaceElevated: softLightElevated,
+      panelSurface: softLightPanel,
+      accent: accent,
+      onAccent: onAccent,
+      accentGlow: glow,
+      border: const Color(0x38C6C0B2),
+      textPrimary: parentTextPrimary,
+      textSecondary: parentTextSecondary,
+      shadowLight: softLightShadowLight,
+      shadowDark: softLightShadowDark,
+    );
+  }
+
+  static SoftThemeExtension softOf(
+    BuildContext context, {
+    String role = 'parent',
+    String gender = 'boy',
+  }) {
+    final ext = Theme.of(context).extension<SoftThemeExtension>();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (ext != null && role == 'parent') {
+      return ext;
+    }
+    return softExtension(isDark: isDark, role: role, gender: gender);
+  }
 
   static OutlinedButtonThemeData _pillOutlinedTheme({
     required Color fill,
@@ -150,18 +413,21 @@ class AppTheme {
   }
 
   static ThemeData get lightTheme {
+    final soft = softExtension(isDark: false, role: 'parent');
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
       fontFamily: fontFamily,
-      scaffoldBackgroundColor: parentBackground,
+      scaffoldBackgroundColor: soft.background,
+      extensions: [soft],
       colorScheme: ColorScheme.fromSeed(
-        seedColor: parentPrimaryAccent,
+        seedColor: soft.accent,
         brightness: Brightness.light,
-        primary: parentPrimaryAccent,
+        primary: soft.accent,
+        onPrimary: soft.onAccent,
         secondary: parentSecondaryAccent,
-        surface: parentSurface,
-        onSurface: parentTextPrimary,
+        surface: soft.surface,
+        onSurface: soft.textPrimary,
       ),
       dividerColor: lightButtonBorder,
       textTheme: const TextTheme(
@@ -169,7 +435,7 @@ class AppTheme {
         bodyMedium: TextStyle(color: parentTextSecondary),
       ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: parentBackground,
+        backgroundColor: softLightBg,
         foregroundColor: parentTextPrimary,
         elevation: 0,
         titleTextStyle: TextStyle(
@@ -190,8 +456,8 @@ class AppTheme {
         foreground: lightButtonText,
       ),
       filledButtonTheme: _pillFilledTheme(
-        fill: parentTextPrimary,
-        foreground: Colors.white,
+        fill: soft.accent,
+        foreground: soft.onAccent,
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
@@ -208,18 +474,21 @@ class AppTheme {
   }
 
   static ThemeData get darkTheme {
+    final soft = softExtension(isDark: true, role: 'parent');
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
       fontFamily: fontFamily,
-      scaffoldBackgroundColor: darkBackground,
+      scaffoldBackgroundColor: soft.background,
+      extensions: [soft],
       colorScheme: ColorScheme.fromSeed(
-        seedColor: darkPrimaryAccent,
+        seedColor: soft.accent,
         brightness: Brightness.dark,
-        primary: darkPrimaryAccent,
+        primary: soft.accent,
+        onPrimary: soft.onAccent,
         secondary: darkSecondaryAccent,
-        surface: darkSurface,
-        onSurface: darkTextPrimary,
+        surface: soft.surface,
+        onSurface: soft.textPrimary,
       ),
       dividerColor: darkButtonBorder,
       textTheme: const TextTheme(
@@ -227,7 +496,7 @@ class AppTheme {
         bodyMedium: TextStyle(color: darkTextSecondary),
       ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: darkBackground,
+        backgroundColor: softDarkBg,
         foregroundColor: darkTextPrimary,
         elevation: 0,
         titleTextStyle: TextStyle(
@@ -248,8 +517,8 @@ class AppTheme {
         foreground: darkButtonText,
       ),
       filledButtonTheme: _pillFilledTheme(
-        fill: darkPrimaryAccent,
-        foreground: darkBackground,
+        fill: soft.accent,
+        foreground: soft.onAccent,
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
@@ -281,45 +550,14 @@ class AppTheme {
     String gender = 'boy',
     bool isDark = false,
   }) {
-    if (role == 'parent') {
-      if (isDark) {
-        return AppPalette(
-          background: darkBackground,
-          glassPanel: darkSurfaceElevated,
-          primaryAccent: darkPrimaryAccent,
-          secondaryAccent: darkSecondaryAccent,
-          textPrimary: darkTextPrimary,
-          textSecondary: darkTextSecondary,
-        );
-      }
-      return AppPalette(
-        background: parentBackground,
-        glassPanel: parentGlassPanel,
-        primaryAccent: parentPrimaryAccent,
-        secondaryAccent: parentSecondaryAccent,
-        textPrimary: parentTextPrimary,
-        textSecondary: parentTextSecondary,
-      );
-    }
-
-    if (gender == 'girl') {
-      return AppPalette(
-        background: girlBackground,
-        glassPanel: girlGlassPanel,
-        primaryAccent: girlPrimaryAccent,
-        secondaryAccent: girlSecondaryAccent,
-        textPrimary: girlTextPrimary,
-        textSecondary: girlTextSecondary,
-      );
-    }
-
+    final soft = softExtension(isDark: isDark, role: role, gender: gender);
     return AppPalette(
-      background: boyBackground,
-      glassPanel: boyGlassPanel,
-      primaryAccent: boyPrimaryAccent,
-      secondaryAccent: boySecondaryAccent,
-      textPrimary: boyTextPrimary,
-      textSecondary: boyTextSecondary,
+      background: soft.background,
+      glassPanel: soft.panelSurface,
+      primaryAccent: soft.accent,
+      secondaryAccent: isDark ? darkSecondaryAccent : parentSecondaryAccent,
+      textPrimary: soft.textPrimary,
+      textSecondary: soft.textSecondary,
     );
   }
 }

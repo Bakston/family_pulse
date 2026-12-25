@@ -1,10 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
-import 'package:material_ui/material_ui.dart';
+
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../core/app_theme.dart';
+import '../../core/services/app_log_service.dart';
 import 'family_calendar_widget.dart';
-
+import 'soft_surface.dart';
 import 'user_avatar_widget.dart';
 
 class ProfileEditorCard extends StatefulWidget {
@@ -28,6 +32,8 @@ class ProfileEditorCard extends StatefulWidget {
 
   final IconData fallbackAvatarIcon;
   final Color accentColor;
+  final String roleMode;
+  final String gender;
   final DateTime initialBirthDate;
   final DateTime firstBirthDate;
   final DateTime lastBirthDate;
@@ -62,6 +68,8 @@ class ProfileEditorCard extends StatefulWidget {
     this.loginSubtitleHint = 'Логин не задан',
     required this.fallbackAvatarIcon,
     required this.accentColor,
+    this.roleMode = 'parent',
+    this.gender = 'boy',
     required this.initialBirthDate,
     required this.firstBirthDate,
     required this.lastBirthDate,
@@ -97,9 +105,9 @@ class _ProfileEditorCardState extends State<ProfileEditorCard> {
       if (image == null) return;
 
       final bytes = await image.readAsBytes();
-      final String base64String = base64Encode(bytes);
-      widget.onAvatarChanged(base64String);
-    } catch (e) {
+      widget.onAvatarChanged(base64Encode(bytes));
+    } catch (e, st) {
+      AppLogService.error('AVATAR_PICK', 'Не удалось выбрать фото: $e', st);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Не удалось выбрать изображение: $e')),
@@ -108,62 +116,83 @@ class _ProfileEditorCardState extends State<ProfileEditorCard> {
   }
 
   void _showAvatarOptions() {
-    showModalBottomSheet(
+    final soft = AppTheme.softOf(
+      context,
+      role: widget.roleMode,
+      gender: widget.gender,
+    );
+
+    showModalBottomSheet<void>(
       context: context,
+      backgroundColor: soft.background,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetContext) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
+              Text(
                 'Фото профиля',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              Material(
-                type: MaterialType.transparency,
-                child: ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.photo_library, color: Colors.blue),
-                  title: const Text('Выбрать из галереи'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _pickAvatar(ImageSource.gallery);
-                  },
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: soft.textPrimary,
                 ),
               ),
-              Material(
-                type: MaterialType.transparency,
-                child: ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.camera_alt, color: Colors.green),
-                  title: const Text('Сделать фото'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _pickAvatar(ImageSource.camera);
-                  },
-                ),
-              ),
-              if (widget.avatarHash.isNotEmpty)
-                Material(
-                  type: MaterialType.transparency,
-                  child: ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.delete_outline, color: Colors.red),
-                    title: const Text(
-                      'Удалить фото',
-                      style: TextStyle(color: Colors.red),
+              const SizedBox(height: 12),
+              SoftSurface(
+                radius: 20,
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                role: widget.roleMode,
+                gender: widget.gender,
+                child: Column(
+                  children: [
+                    ListTile(
+                      dense: true,
+                      leading: Icon(Icons.photo_library_rounded, color: soft.accent),
+                      title: Text(
+                        'Выбрать из галереи',
+                        style: TextStyle(color: soft.textPrimary),
+                      ),
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        unawaited(_pickAvatar(ImageSource.gallery));
+                      },
                     ),
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      widget.onAvatarChanged('');
-                    },
-                  ),
+                    ListTile(
+                      dense: true,
+                      leading: Icon(Icons.camera_alt_rounded, color: soft.accent),
+                      title: Text(
+                        'Сделать фото',
+                        style: TextStyle(color: soft.textPrimary),
+                      ),
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        unawaited(_pickAvatar(ImageSource.camera));
+                      },
+                    ),
+                    if (widget.avatarHash.isNotEmpty)
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: AppTheme.errorColor,
+                        ),
+                        title: const Text(
+                          'Удалить фото',
+                          style: TextStyle(color: AppTheme.errorColor),
+                        ),
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          widget.onAvatarChanged('');
+                        },
+                      ),
+                  ],
                 ),
+              ),
             ],
           ),
         ),
@@ -178,36 +207,53 @@ class _ProfileEditorCardState extends State<ProfileEditorCard> {
     bool isPin = false,
     bool obscure = false,
   }) {
+    final soft = AppTheme.softOf(
+      context,
+      role: widget.roleMode,
+      gender: widget.gender,
+    );
     final controller = TextEditingController(text: currentValue);
-    showDialog(
+
+    showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(title, style: const TextStyle(fontSize: 18)),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          obscureText: obscure,
-          keyboardType: isPin ? TextInputType.number : TextInputType.text,
-          inputFormatters: isPin
-              ? [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(4),
-                ]
-              : null,
-          decoration: InputDecoration(
-            hintText: isPin ? '4 цифры (например, 1234)' : 'Введите значение',
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
+        backgroundColor: soft.background,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          title,
+          style: TextStyle(fontSize: 18, color: soft.textPrimary),
+        ),
+        content: SoftInsetBox(
+          radius: 14,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          role: widget.roleMode,
+          gender: widget.gender,
+          child: TextField(
+            controller: controller,
+            autofocus: true,
+            obscureText: obscure,
+            keyboardType: isPin ? TextInputType.number : TextInputType.text,
+            inputFormatters: isPin
+                ? [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(4),
+                  ]
+                : null,
+            style: TextStyle(color: soft.textPrimary),
+            decoration: InputDecoration(
+              border: InputBorder.none,
+              hintText: isPin ? '4 цифры (например, 1234)' : 'Введите значение',
+              hintStyle: TextStyle(color: soft.textSecondary),
             ),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Отмена'),
+            child: Text('Отмена', style: TextStyle(color: soft.textSecondary)),
           ),
-          ElevatedButton(
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: widget.accentColor),
             onPressed: () {
               final val = controller.text.trim();
               if (isPin && val.isNotEmpty && val.length != 4) {
@@ -229,26 +275,55 @@ class _ProfileEditorCardState extends State<ProfileEditorCard> {
   }
 
   void _editRole() {
-    showDialog(
+    final soft = AppTheme.softOf(
+      context,
+      role: widget.roleMode,
+      gender: widget.gender,
+    );
+
+    showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Роль в семье', style: TextStyle(fontSize: 18)),
+        backgroundColor: soft.background,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          'Роль в семье',
+          style: TextStyle(fontSize: 18, color: soft.textPrimary),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: widget.availableRoles.map((roleOption) {
-            return Material(
-              type: MaterialType.transparency,
-              child: ListTile(
-                dense: true,
-                title: Text(roleOption),
-                trailing: widget.role == roleOption
-                    ? Icon(Icons.check, color: widget.accentColor)
-                    : null,
+            final selected = widget.role == roleOption;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: SoftSurface(
+                radius: 14,
+                activeAccent: selected,
+                role: widget.roleMode,
+                gender: widget.gender,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
                 onTap: () {
                   widget.onRoleChanged(roleOption);
                   Navigator.pop(dialogContext);
                 },
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        roleOption,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: selected ? soft.onAccent : soft.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if (selected)
+                      Icon(Icons.check_rounded, color: soft.onAccent, size: 18),
+                  ],
+                ),
               ),
             );
           }).toList(),
@@ -285,41 +360,125 @@ class _ProfileEditorCardState extends State<ProfileEditorCard> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      alignment: Alignment.topCenter,
+    final soft = AppTheme.softOf(
+      context,
+      role: widget.roleMode,
+      gender: widget.gender,
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          margin: const EdgeInsets.only(top: 38),
-          padding: const EdgeInsets.fromLTRB(16, 46, 16, 16),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.95),
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.22),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+        SoftSurface(
+          radius: 24,
+          padding: const EdgeInsets.all(16),
+          role: widget.roleMode,
+          gender: widget.gender,
+          child: Row(
             children: [
-              Text(
-                widget.name.isNotEmpty
-                    ? widget.name
-                    : widget.defaultDisplayName,
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
+              GestureDetector(
+                onTap: _showAvatarOptions,
+                child: Stack(
+                  alignment: Alignment.bottomRight,
+                  children: [
+                    UserAvatarWidget(
+                      avatarBase64: widget.avatarHash,
+                      radius: 36,
+                      fallbackIcon: widget.fallbackAvatarIcon,
+                      fallbackBackgroundColor: soft.panelSurface,
+                      fallbackIconColor: soft.accent,
+                      borderWidth: 2,
+                      borderColor: soft.accent.withValues(alpha: 0.45),
+                      role: widget.roleMode,
+                      gender: widget.gender,
+                    ),
+                    Container(
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        color: soft.accent,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: soft.surface, width: 2),
+                      ),
+                      child: Icon(
+                        Icons.camera_alt_rounded,
+                        size: 13,
+                        color: soft.onAccent,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 12),
-              const Divider(height: 1),
-
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.name.isNotEmpty
+                          ? widget.name
+                          : widget.defaultDisplayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: soft.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      widget.role,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: soft.accent,
+                      ),
+                    ),
+                    if (widget.birthDate.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.birthDate,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: soft.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (widget.onDelete != null)
+                SoftSurface(
+                  radius: 14,
+                  padding: EdgeInsets.zero,
+                  role: widget.roleMode,
+                  gender: widget.gender,
+                  borderColor: AppTheme.errorColor.withValues(alpha: 0.45),
+                  onTap: widget.isSaving ? null : widget.onDelete,
+                  child: const SizedBox(
+                    width: 38,
+                    height: 38,
+                    child: Icon(
+                      Icons.delete_outline_rounded,
+                      color: AppTheme.errorColor,
+                      size: 20,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        SoftSurface(
+          radius: 24,
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          role: widget.roleMode,
+          gender: widget.gender,
+          child: Column(
+            children: [
               _buildCompactRow(
-                icon: Icons.person_outline,
+                soft: soft,
+                icon: Icons.person_outline_rounded,
                 title: 'Имя',
                 value: widget.name.isNotEmpty ? widget.name : 'Не указано',
                 onTap: () => _editTextField(
@@ -328,32 +487,32 @@ class _ProfileEditorCardState extends State<ProfileEditorCard> {
                   onApply: widget.onNameChanged,
                 ),
               ),
-              const Divider(height: 1, indent: 38),
-
+              _divider(soft),
               _buildCompactRow(
-                icon: Icons.family_restroom,
+                soft: soft,
+                icon: Icons.family_restroom_rounded,
                 title: 'Роль в семье',
                 value: widget.role,
                 onTap: _editRole,
               ),
-              const Divider(height: 1, indent: 38),
-
+              _divider(soft),
               _buildCompactRow(
+                soft: soft,
                 icon: Icons.cake_outlined,
                 title: 'Дата рождения',
                 value: widget.birthDate.isNotEmpty
                     ? widget.birthDate
                     : 'Не указана',
-                onTap: _editBirthDate,
+                onTap: () => unawaited(_editBirthDate()),
               ),
-              const Divider(height: 1),
-
+              _divider(soft),
               _buildCompactRow(
-                icon: Icons.alternate_email,
+                soft: soft,
+                icon: Icons.alternate_email_rounded,
                 title: 'Логин',
                 value: widget.login.isNotEmpty
                     ? widget.login
-                    : 'Нажмите, чтобы задать',
+                    : widget.loginSubtitleHint,
                 highlightEmpty: widget.login.isEmpty,
                 onTap: () => _editTextField(
                   title: 'Задать логин',
@@ -361,10 +520,10 @@ class _ProfileEditorCardState extends State<ProfileEditorCard> {
                   onApply: widget.onLoginChanged,
                 ),
               ),
-              const Divider(height: 1, indent: 38),
-
+              _divider(soft),
               _buildCompactRow(
-                icon: Icons.lock_outline,
+                soft: soft,
+                icon: Icons.lock_outline_rounded,
                 title: 'Пароль',
                 value: widget.password.isNotEmpty
                     ? '•' * widget.password.length
@@ -377,10 +536,10 @@ class _ProfileEditorCardState extends State<ProfileEditorCard> {
                   onApply: widget.onPasswordChanged,
                 ),
               ),
-
               if (widget.showPinField) ...[
-                const Divider(height: 1, indent: 38),
+                _divider(soft),
                 _buildCompactRow(
+                  soft: soft,
                   icon: Icons.pin_outlined,
                   title: 'ПИН-код (4 цифры)',
                   value: widget.pin.isNotEmpty
@@ -395,156 +554,101 @@ class _ProfileEditorCardState extends State<ProfileEditorCard> {
                   ),
                 ),
               ],
-
               if (widget.showBiometricToggle &&
                   widget.onBiometricChanged != null) ...[
-                const Divider(height: 1, indent: 38),
-                SwitchListTile.adaptive(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-                  value: widget.biometricValue,
-                  onChanged: widget.isSaving ? null : widget.onBiometricChanged,
-                  secondary: Icon(
-                    Icons.fingerprint,
-                    color: widget.accentColor,
-                    size: 22,
+                _divider(soft),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
                   ),
-                  title: const Text(
-                    'Вход по отпечатку / Face ID',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.black87,
-                    ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.fingerprint_rounded,
+                        color: soft.accent,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Вход по отпечатку / Face ID',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: soft.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              'Быстрая разблокировка родительской панели',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: soft.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch.adaptive(
+                        value: widget.biometricValue,
+                        activeTrackColor: soft.accent,
+                        onChanged:
+                            widget.isSaving ? null : widget.onBiometricChanged,
+                      ),
+                    ],
                   ),
-                  subtitle: const Text(
-                    'Быстрая разблокировка родительской панели',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                  activeTrackColor: widget.accentColor,
                 ),
               ],
-
-              const SizedBox(height: 16),
-
-              // Полноширинная кнопка «Сохранить»
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(46),
-                    backgroundColor: widget.accentColor,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  onPressed: widget.isSaving ? null : widget.onSave,
-                  child: widget.isSaving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text(
-                          'Сохранить',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                ),
-              ),
-              const SizedBox(height: 8),
-
-              // Полноширинная кнопка «Закрыть»
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(44),
-                    foregroundColor: Colors.blueGrey.shade800,
-                    side: BorderSide(color: Colors.grey.shade300),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  onPressed: widget.isSaving ? null : widget.onClose,
-                  child: const Text(
-                    'Закрыть',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
             ],
           ),
         ),
-
-        // Иконка удаления профиля в правом верхнем углу самой карточки
-        if (widget.onDelete != null)
-          Positioned(
-            top: 48,
-            right: 10,
-            child: Material(
-              color: Colors.red.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(12),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: widget.isSaving ? null : widget.onDelete,
-                child: const Padding(
-                  padding: EdgeInsets.all(8.0),
-                  child: Icon(
-                    Icons.delete_forever_rounded,
-                    color: Colors.redAccent,
-                    size: 24,
-                  ),
-                ),
-              ),
-            ),
+        const SizedBox(height: 18),
+        SoftButton(
+          filled: true,
+          radius: 18,
+          role: widget.roleMode,
+          gender: widget.gender,
+          onPressed: widget.isSaving ? null : widget.onSave,
+          child: Center(
+            child: widget.isSaving
+                ? SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: soft.onAccent,
+                    ),
+                  )
+                : const Text('Сохранить'),
           ),
-
-        // Компактный круглый аватар с кнопкой камеры
-        GestureDetector(
-          onTap: _showAvatarOptions,
-          child: Stack(
-            alignment: Alignment.bottomRight,
-            children: [
-              UserAvatarWidget(
-                avatarBase64: widget.avatarHash,
-                radius: 38,
-                fallbackIcon: widget.fallbackAvatarIcon,
-                fallbackBackgroundColor: widget.accentColor,
-                fallbackIconColor: Colors.white,
-                borderWidth: 3.5,
-                borderColor: Colors.white,
-              ),
-              Container(
-                padding: const EdgeInsets.all(5),
-                decoration: BoxDecoration(
-                  color: widget.accentColor,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
-                ),
-                child: const Icon(
-                  Icons.camera_alt,
-                  size: 14,
-                  color: Colors.white,
-                ),
-              ),
-            ],
-          ),
+        ),
+        const SizedBox(height: 10),
+        SoftButton(
+          radius: 18,
+          role: widget.roleMode,
+          gender: widget.gender,
+          onPressed: widget.isSaving ? null : widget.onClose,
+          child: const Center(child: Text('Закрыть')),
         ),
       ],
     );
   }
 
+  Widget _divider(SoftThemeExtension soft) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Divider(
+        height: 1,
+        color: soft.shadowDark.withValues(alpha: soft.isDark ? 0.45 : 0.22),
+      ),
+    );
+  }
+
   Widget _buildCompactRow({
+    required SoftThemeExtension soft,
     required IconData icon,
     required String title,
     required String value,
@@ -553,12 +657,12 @@ class _ProfileEditorCardState extends State<ProfileEditorCard> {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(16),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
         child: Row(
           children: [
-            Icon(icon, size: 20, color: Colors.blueGrey.shade700),
+            Icon(icon, size: 20, color: soft.accent),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -566,26 +670,32 @@ class _ProfileEditorCardState extends State<ProfileEditorCard> {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
-                      color: Colors.black87,
+                      color: soft.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 1),
+                  const SizedBox(height: 2),
                   Text(
                     value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12.5,
                       color: highlightEmpty
-                          ? Colors.orange.shade800
-                          : Colors.grey.shade600,
+                          ? AppTheme.warningColor
+                          : soft.textSecondary,
                     ),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right, size: 20, color: Colors.grey),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 20,
+              color: soft.textSecondary,
+            ),
           ],
         ),
       ),

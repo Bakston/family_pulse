@@ -19,7 +19,9 @@ enum UpdateActivityStage {
 
 class UpdateActivityState {
   final UpdateActivityStage stage;
-  final double? progress; // 0.0 .. 1.0, null если размер неизвестен или идёт установка
+
+  /// 0.0 .. 1.0; null если размер неизвестен или идёт установка.
+  final double? progress;
 
   const UpdateActivityState({
     this.stage = UpdateActivityStage.idle,
@@ -27,13 +29,27 @@ class UpdateActivityState {
   });
 
   static const idleState = UpdateActivityState(stage: UpdateActivityStage.idle);
+
+  bool get isDownloading => stage == UpdateActivityStage.downloading;
+  bool get isInstalling => stage == UpdateActivityStage.installing;
+  bool get isActive => stage != UpdateActivityStage.idle;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is UpdateActivityState &&
+        other.stage == stage &&
+        other.progress == progress;
+  }
+
+  @override
+  int get hashCode => Object.hash(stage, progress);
 }
 
 class GithubUpdateService {
   static const String owner = 'Bakston';
   static const String repo = 'family_pulse';
-  static const String githubToken =
-      ''; // Оставьте пустым для публичного репозитория
+  static const String githubToken = ''; // Оставьте пустым для публичного репозитория
 
   static const MethodChannel _adminChannel = MethodChannel(
     'com.example.family_pulse/device_admin',
@@ -50,7 +66,6 @@ class GithubUpdateService {
 
   static const Duration _autoCheckInterval = Duration(hours: 24);
   static const Duration _rateLimitBackoff = Duration(hours: 6);
-
   static const String _logTag = 'GithubUpdate';
 
   static final ValueNotifier<UpdateActivityState> activityNotifier =
@@ -132,13 +147,21 @@ class GithubUpdateService {
 
   static String _formatHttpErrorMessage(int statusCode, String body) {
     if (statusCode == 403) {
-      final lower = body.toLowerCase();
-      if (lower.contains('rate limit')) {
+      if (body.toLowerCase().contains('rate limit')) {
         return 'Превышен лимит запросов к GitHub API (60/час). Попробуйте позже или установите APK вручную.';
       }
       return 'GitHub отклонил запрос (HTTP 403). Проверьте сеть/ограничения доступа или установите APK вручную.';
     }
     return 'Не удалось проверить обновление (HTTP $statusCode)';
+  }
+
+  static String _normalizeVersion(String raw) {
+    return raw
+        .replaceAll(RegExp(r'[^0-9.]'), '')
+        .split('.')
+        .where((part) => part.isNotEmpty)
+        .take(3)
+        .join('.');
   }
 
   static Future<bool> _shouldRunAutoCheck(
@@ -184,10 +207,7 @@ class GithubUpdateService {
     return true;
   }
 
-  /// Автоматическая проверка раз в сутки при входе ребёнка в лаунчер.
-  static Future<void> runChildAutoUpdateCheck({
-    BuildContext? context,
-  }) async {
+  static Future<void> runChildAutoUpdateCheck({BuildContext? context}) async {
     await checkForUpdates(
       context,
       silent: true,
@@ -197,10 +217,7 @@ class GithubUpdateService {
     );
   }
 
-  /// Автоматическая проверка раз в сутки при запуске приложения родителем.
-  static Future<void> runParentAutoUpdateCheck({
-    BuildContext? context,
-  }) async {
+  static Future<void> runParentAutoUpdateCheck({BuildContext? context}) async {
     await checkForUpdates(
       context,
       silent: true,
@@ -210,9 +227,6 @@ class GithubUpdateService {
     );
   }
 
-  /// Проверка обновлений с GitHub Releases.
-  /// - Автопроверка: silent: true, force: false (раз в 24 часа).
-  /// - Ручная проверка: silent: false, force: true (без ожидания 24 часов).
   static Future<void> checkForUpdates(
     BuildContext? context, {
     bool silent = false,
@@ -255,9 +269,7 @@ class GithubUpdateService {
 
     if (silent && !force) {
       final shouldCheck = await _shouldRunAutoCheck(prefs, currentVer, roleTag);
-      if (!shouldCheck) {
-        return;
-      }
+      if (!shouldCheck) return;
     }
 
     AppLogService.info(
@@ -268,7 +280,6 @@ class GithubUpdateService {
     final url = Uri.parse(
       'https://api.github.com/repos/$owner/$repo/releases/latest',
     );
-
     final headers = <String, String>{
       'Accept': 'application/vnd.github+json',
       'User-Agent': 'FamilyPulse/$currentVer',
@@ -286,14 +297,19 @@ class GithubUpdateService {
         await prefs.setString(_prefLastCheckAppVerKey, currentVer);
         await prefs.remove(_prefRateLimitUntilMsKey);
 
-        final data = jsonDecode(response.body);
+        final decoded = jsonDecode(response.body);
+        final data = decoded is Map
+            ? Map<dynamic, dynamic>.from(decoded)
+            : <dynamic, dynamic>{};
+
         final String latestTag = data['tag_name']?.toString() ?? '';
         final String releaseNotes = (data['body']?.toString() ?? '').trim();
+        final List assets = data['assets'] is List ? data['assets'] as List : const [];
 
-        final List assets = data['assets'] ?? [];
         String? downloadUrl;
         int assetSizeBytes = 0;
         for (final asset in assets) {
+          if (asset is! Map) continue;
           final String name = asset['name']?.toString() ?? '';
           if (name.endsWith('.apk')) {
             downloadUrl = asset['browser_download_url']?.toString();
@@ -302,16 +318,8 @@ class GithubUpdateService {
           }
         }
 
-        final String cleanLatest = latestTag
-            .replaceAll(RegExp(r'[^0-9.]'), '')
-            .split('.')
-            .take(3)
-            .join('.');
-        final String cleanCurrent = currentVer
-            .replaceAll(RegExp(r'[^0-9.]'), '')
-            .split('.')
-            .take(3)
-            .join('.');
+        final String cleanLatest = _normalizeVersion(latestTag);
+        final String cleanCurrent = _normalizeVersion(currentVer);
 
         if (cleanLatest.isNotEmpty &&
             cleanLatest != cleanCurrent &&
@@ -320,6 +328,7 @@ class GithubUpdateService {
             _logTag,
             '[$roleTag] Найдена новая версия $cleanLatest (текущая: $cleanCurrent)',
           );
+
           final savedVer = prefs.getString(_prefVersionKey);
           final isCompleted = prefs.getBool(_prefCompletedKey) ?? false;
           final expectedTotal = prefs.getInt(_prefTotalBytesKey) ?? 0;
@@ -463,16 +472,14 @@ class GithubUpdateService {
   }) {
     bool showDetails = false;
     final String sizeLabel = _formatSizeMb(sizeBytes);
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final bool isDark = theme.brightness == Brightness.dark;
-    final Color borderColor =
-        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
+    final soft = AppTheme.softOf(context);
+    final bool isDark = soft.isDark;
+    final Color borderColor = soft.border;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: colorScheme.surface,
+      backgroundColor: soft.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -500,7 +507,7 @@ class GithubUpdateService {
                   style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
+                    color: soft.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -510,7 +517,7 @@ class GithubUpdateService {
                       : 'Чтобы использовать актуальные функции, установите последнюю версию. Во время скачивания вы по-прежнему сможете пользоваться приложением.',
                   style: TextStyle(
                     fontSize: 13.5,
-                    color: theme.textTheme.bodyMedium?.color,
+                    color: soft.textSecondary,
                     height: 1.35,
                   ),
                 ),
@@ -521,13 +528,13 @@ class GithubUpdateService {
                       width: 48,
                       height: 48,
                       decoration: BoxDecoration(
-                        color: colorScheme.primary.withValues(alpha: 0.14),
+                        color: soft.accent.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: borderColor),
                       ),
                       child: Icon(
                         Icons.system_update_rounded,
-                        color: colorScheme.primary,
+                        color: soft.accent,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -540,7 +547,7 @@ class GithubUpdateService {
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
-                              color: colorScheme.onSurface,
+                              color: soft.textPrimary,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -550,7 +557,7 @@ class GithubUpdateService {
                                 : 'Версия $version',
                             style: TextStyle(
                               fontSize: 13,
-                              color: theme.textTheme.bodyMedium?.color,
+                              color: soft.textSecondary,
                             ),
                           ),
                         ],
@@ -572,14 +579,14 @@ class GithubUpdateService {
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: colorScheme.onSurface,
+                            color: soft.textPrimary,
                           ),
                         ),
                         Icon(
                           showDetails
                               ? Icons.keyboard_arrow_up
                               : Icons.keyboard_arrow_down,
-                          color: theme.textTheme.bodyMedium?.color,
+                          color: soft.textSecondary,
                         ),
                       ],
                     ),
@@ -605,7 +612,7 @@ class GithubUpdateService {
                             : 'Улучшения стабильности, безопасности сессии и работы обновлений.',
                         style: TextStyle(
                           fontSize: 13,
-                          color: theme.textTheme.bodyMedium?.color,
+                          color: soft.textSecondary,
                           height: 1.4,
                         ),
                       ),
@@ -620,9 +627,8 @@ class GithubUpdateService {
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size.fromHeight(48),
                         ),
-                        onPressed: () {
-                          setSheetState(() => showDetails = !showDetails);
-                        },
+                        onPressed: () =>
+                            setSheetState(() => showDetails = !showDetails),
                         child: Text(showDetails ? 'Скрыть' : 'Подробнее'),
                       ),
                     ),
@@ -631,15 +637,12 @@ class GithubUpdateService {
                       child: FilledButton(
                         style: FilledButton.styleFrom(
                           minimumSize: const Size.fromHeight(48),
+                          backgroundColor: soft.accent,
+                          foregroundColor: soft.onAccent,
                         ),
                         onPressed: () {
                           Navigator.pop(sheetContext);
-                          unawaited(
-                            _downloadBackground(
-                              version,
-                              downloadUrl,
-                            ),
-                          );
+                          unawaited(_downloadBackground(version, downloadUrl));
                         },
                         child: Text(
                           hasPartialFile ? 'Докачать' : 'Обновить',
@@ -669,15 +672,12 @@ class GithubUpdateService {
     _isInstallSheetOpen = true;
     _lastPromptedInstallVersion = version;
 
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final bool isDark = theme.brightness == Brightness.dark;
-    final Color borderColor =
-        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
+    final soft = AppTheme.softOf(context);
+    final Color borderColor = soft.border;
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: colorScheme.surface,
+      backgroundColor: soft.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -704,7 +704,7 @@ class GithubUpdateService {
                 style: TextStyle(
                   fontSize: 28,
                   fontWeight: FontWeight.bold,
-                  color: colorScheme.onSurface,
+                  color: soft.textPrimary,
                   height: 1.15,
                 ),
               ),
@@ -713,13 +713,15 @@ class GithubUpdateService {
                 'Версия $version скачана и готова к установке. Нажмите «Установить», чтобы обновиться.',
                 style: TextStyle(
                   fontSize: 15,
-                  color: theme.textTheme.bodyMedium?.color,
+                  color: soft.textSecondary,
                 ),
               ),
               const SizedBox(height: 24),
               FilledButton(
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(54),
+                  backgroundColor: soft.accent,
+                  foregroundColor: soft.onAccent,
                 ),
                 onPressed: () {
                   Navigator.pop(sheetContext);
@@ -870,7 +872,7 @@ class GithubUpdateService {
       _showSnackBarMessage('Не удалось запустить установщик: $e');
     } finally {
       Future<void>.delayed(const Duration(seconds: 4), () {
-        if (activityNotifier.value.stage == UpdateActivityStage.installing) {
+        if (activityNotifier.value.isInstalling) {
           _resetActivity();
         }
       });

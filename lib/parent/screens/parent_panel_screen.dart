@@ -16,12 +16,19 @@ import '../../core/services/parent_security_service.dart';
 import '../../core/services/privacy_consent_service.dart';
 import '../../features/auth/initial_session_wrapper.dart';
 import '../../features/chat/family_chat_screen.dart';
+import '../../features/widgets/about_app_sheet.dart';
 import '../../features/widgets/family_calendar_carousel.dart';
-import '../../features/widgets/family_members_card.dart';
+import '../../features/widgets/family_member_tile.dart';
 import '../../features/widgets/family_protection_card.dart';
+import '../../features/widgets/parent_bottom_bar.dart';
 import '../../features/widgets/parent_info_sheets.dart';
+import '../../features/widgets/parent_settings_sheet.dart';
 import '../../features/widgets/privacy_consent_sheet.dart';
-import '../../features/widgets/user_avatar_widget.dart';
+import '../../features/widgets/privacy_policy_sheet.dart';
+import '../../features/widgets/soft_surface.dart';
+import '../../features/widgets/tariffs_sheet.dart';
+import '../../features/widgets/theme_picker_sheet.dart';
+import '../../core/models/family_member_info.dart';
 import 'add_child_screen.dart';
 import 'child_detail_screen.dart';
 import 'child_qr_display_screen.dart';
@@ -32,10 +39,7 @@ import 'scan_second_parent_screen.dart';
 class ParentPanelScreen extends StatefulWidget {
   final int? maxChildrenOverride;
 
-  const ParentPanelScreen({
-    super.key,
-    this.maxChildrenOverride,
-  });
+  const ParentPanelScreen({super.key, this.maxChildrenOverride});
 
   @override
   State<ParentPanelScreen> createState() => _ParentPanelScreenState();
@@ -187,7 +191,9 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
         _verifyPrivacyConsent(uid: uid);
         if (!_didRunSilentUpdateCheck) {
           _didRunSilentUpdateCheck = true;
-          GithubUpdateService.checkForUpdates(context, silent: true);
+          unawaited(
+            GithubUpdateService.runParentAutoUpdateCheck(context: context),
+          );
         }
       });
     }
@@ -302,8 +308,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
 
     final bool hasGeofences = linkedChildren.any(
       (child) =>
-          child['geofences'] is Map &&
-          (child['geofences'] as Map).isNotEmpty,
+          child['geofences'] is Map && (child['geofences'] as Map).isNotEmpty,
     );
     final int zonePoints = hasGeofences ? 15 : 0;
 
@@ -323,8 +328,10 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
         (allBatteriesOk ? 5 : 0) + (hasSecondParent ? 5 : 0);
 
     final totalPercent =
-        (linkPoints + gpsPoints + appPoints + zonePoints + extraPoints)
-            .clamp(0, 100);
+        (linkPoints + gpsPoints + appPoints + zonePoints + extraPoints).clamp(
+          0,
+          100,
+        );
 
     String summary;
     if (familyChildren.isEmpty) {
@@ -462,238 +469,73 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
     );
   }
 
-  String _themeModeLabel(ThemeMode mode) {
-    switch (mode) {
-      case ThemeMode.system:
-        return 'Система';
-      case ThemeMode.light:
-        return 'Светлая';
-      case ThemeMode.dark:
-        return 'Тёмная';
-    }
-  }
-
-  Future<void> _showThemePickerSheet(BuildContext context) async {
-    final theme = Theme.of(context);
-    ThemeMode selectedMode = AppTheme.themeModeNotifier.value;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: theme.colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) {
-          Widget buildOption({
-            required ThemeMode mode,
-            required String title,
-            required String subtitle,
-            required IconData icon,
-          }) {
-            final bool isSelected = selectedMode == mode;
-            return ListTile(
-              leading: Icon(
-                icon,
-                color: isSelected
-                    ? theme.colorScheme.primary
-                    : theme.colorScheme.onSurfaceVariant,
-              ),
-              title: Text(
-                title,
-                style: TextStyle(
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                ),
-              ),
-              subtitle: Text(subtitle),
-              trailing: isSelected
-                  ? Icon(
-                      Icons.check_circle_rounded,
-                      color: theme.colorScheme.primary,
-                    )
-                  : null,
-              onTap: () async {
-                setSheetState(() => selectedMode = mode);
-                await AppTheme.setThemeMode(mode);
-                if (sheetContext.mounted) {
-                  Navigator.pop(sheetContext);
-                }
-              },
-            );
-          }
-
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 14),
-                      decoration: BoxDecoration(
-                        color: theme.dividerColor,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
-                    ),
-                    child: Text(
-                      'Тема оформления',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  buildOption(
-                    mode: ThemeMode.system,
-                    title: 'Система',
-                    subtitle: 'Следовать настройкам устройства',
-                    icon: Icons.brightness_auto_rounded,
-                  ),
-                  buildOption(
-                    mode: ThemeMode.light,
-                    title: 'Светлая',
-                    subtitle: 'Всегда светлый интерфейс',
-                    icon: Icons.light_mode_rounded,
-                  ),
-                  buildOption(
-                    mode: ThemeMode.dark,
-                    title: 'Тёмная',
-                    subtitle: 'Всегда тёмный интерфейс',
-                    icon: Icons.dark_mode_rounded,
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Future<void> _showSettingsSheet(BuildContext context) async {
-    final theme = Theme.of(context);
+  Future<void> _showSettingsSheet(
+    BuildContext context, {
+    String? currentPlan,
+  }) async {
     final activeMode = AppTheme.themeModeNotifier.value;
 
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: theme.colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 14),
-                decoration: BoxDecoration(
-                  color: theme.dividerColor,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(
-                  Icons.palette_rounded,
-                  color: Colors.deepPurple,
-                ),
-                title: const Text('Темы'),
-                subtitle: Text(_themeModeLabel(activeMode)),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _showThemePickerSheet(context);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.bug_report_rounded, color: Colors.indigo),
-                title: const Text('Логи'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  AppLogService.showLogsBottomSheet(context);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.privacy_tip_rounded, color: Colors.teal),
-                title: const Text('Политика конфиденциальности'),
-                onTap: () async {
-                  Navigator.pop(sheetContext);
-                  await PrivacyConsentUi.showPolicyViewerSheet(
-                    context,
-                    uid: _currentUid,
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.info_outline_rounded, color: Colors.blueGrey),
-                title: const Text('О приложении'),
-                onTap: () async {
-                  Navigator.pop(sheetContext);
-                  await ParentInfoSheets.showAboutApp(
-                    context,
-                    onCheckUpdates: () => GithubUpdateService.checkForUpdates(
-                      context,
-                      silent: false,
-                    ),
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.workspace_premium_rounded, color: Colors.amber),
-                title: const Text('Тарифы'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  ParentInfoSheets.showTariffs(context);
-                },
-              ),
-              const Divider(height: 12),
-              ListTile(
-                leading: const Icon(Icons.logout, color: Colors.redAccent),
-                title: const Text('Выход'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _performLogout();
-                },
-              ),
-            ],
+    await ParentSettingsSheet.show(
+      context,
+      activeThemeMode: activeMode,
+      onThemeTap: () {
+        unawaited(ThemePickerSheet.show(context));
+      },
+      onLogsTap: () {
+        unawaited(AppLogService.showLogsBottomSheet(context));
+      },
+      onPrivacyTap: () async {
+        final status = _currentUid.isEmpty
+            ? null
+            : await PrivacyConsentService.checkConsentStatus(uid: _currentUid);
+        if (!context.mounted) return;
+        await PrivacyPolicySheet.show(
+          context,
+          consentStatus: status,
+          onOpenFullPolicy: () {
+            unawaited(
+              PrivacyConsentUi.showPolicyViewerSheet(context, uid: _currentUid),
+            );
+          },
+        );
+      },
+      onAboutTap: () async {
+        await AboutAppSheet.show(
+          context,
+          onCheckUpdates: () => GithubUpdateService.checkForUpdates(
+            context,
+            silent: false,
+            force: true,
+            roleTag: 'about_sheet',
           ),
-        ),
-      ),
+        );
+      },
+      onTariffsTap: () {
+        unawaited(TariffsSheet.show(context, currentPlan: currentPlan));
+      },
+      onLogoutTap: _performLogout,
     );
   }
 
-  Widget _buildStreamErrorCard(ThemeData theme, String label, Object? error) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: theme.colorScheme.error.withValues(alpha: 0.5)),
-      ),
+  Widget _buildStreamErrorCard(
+    SoftThemeExtension soft,
+    String label,
+    Object? error,
+  ) {
+    return SoftSurface(
+      radius: 18,
+      borderColor: AppTheme.errorColor.withValues(alpha: 0.6),
       child: Text(
         'Ошибка загрузки ($label): ${error ?? 'неизвестно'}',
-        style: TextStyle(color: theme.colorScheme.error, fontSize: 13),
+        style: const TextStyle(color: AppTheme.errorColor, fontSize: 13),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    _syncSystemUi(isDark);
+    final soft = AppTheme.softOf(context);
+    _syncSystemUi(soft.isDark);
 
     return StreamBuilder<DatabaseEvent>(
       stream: _currentUid.isEmpty
@@ -719,6 +561,8 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
         final bool hasSecondParent =
             linkedParentUid != null && linkedParentUid.isNotEmpty;
         final int? maxChildrenByTariff = _resolveMaxChildrenByTariff(myData);
+        final currentPlan = (myData['tariffPlan'] ?? myData['plan'])
+            ?.toString();
 
         return StreamBuilder<DatabaseEvent>(
           stream: FirebaseDatabase.instance.ref('children').onValue,
@@ -742,7 +586,8 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                 final childData = Map<dynamic, dynamic>.from(value);
                 final childParentUid = childData['parentUid']?.toString();
 
-                final bool isFamilyChild = (childParentUid == _currentUid) ||
+                final bool isFamilyChild =
+                    (childParentUid == _currentUid) ||
                     (hasSecondParent && childParentUid == linkedParentUid);
 
                 if (isFamilyChild) {
@@ -756,8 +601,7 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
               hasSecondParent: hasSecondParent,
             );
 
-            final String familyChatId =
-                FamilyChatService.resolveFamilyChatId(
+            final String familyChatId = FamilyChatService.resolveFamilyChatId(
               primaryParentUid: _currentUid,
               linkedParentUid: linkedParentUid,
             );
@@ -777,8 +621,8 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
               stream: familyChatId.isEmpty
                   ? const Stream.empty()
                   : FirebaseDatabase.instance
-                      .ref('familyChats/$familyChatId')
-                      .onValue,
+                        .ref('familyChats/$familyChatId')
+                        .onValue,
               builder: (context, chatSnapshot) {
                 if (chatSnapshot.hasError) {
                   AppLogService.error(
@@ -795,7 +639,8 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                     final unreadMap = Map<dynamic, dynamic>.from(
                       chatData['unreadBy'] as Map,
                     );
-                    unreadCount = int.tryParse(
+                    unreadCount =
+                        int.tryParse(
                           unreadMap[_currentUid]?.toString() ?? '0',
                         ) ??
                         0;
@@ -803,30 +648,34 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                 }
 
                 return Scaffold(
-                  backgroundColor: theme.scaffoldBackgroundColor,
+                  backgroundColor: soft.background,
                   appBar: AppBar(
                     centerTitle: true,
                     elevation: 0,
-                    backgroundColor: theme.scaffoldBackgroundColor,
-                    title: const Text(
+                    backgroundColor: soft.background,
+                    title: Text(
                       'ПАНЕЛЬ РОДИТЕЛЯ',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.8,
+                        color: soft.textPrimary,
                       ),
                     ),
                   ),
                   body: SafeArea(
                     bottom: false,
                     child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                      padding: const EdgeInsets.only(top: 12, bottom: 104),
                       children: [
                         if (childrenSnapshot.hasError) ...[
-                          _buildStreamErrorCard(
-                            theme,
-                            'дети',
-                            childrenSnapshot.error,
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: _buildStreamErrorCard(
+                              soft,
+                              'дети',
+                              childrenSnapshot.error,
+                            ),
                           ),
                           const SizedBox(height: 12),
                         ],
@@ -835,70 +684,89 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                           interactive: false,
                           events: const [],
                         ),
-                        const SizedBox(height: 14),
-                        _ParentGridSection(
-                          currentUid: _currentUid,
-                          myName: myName,
-                          myRole: myRole,
-                          myBirthDate: myBirthDate,
-                          myAvatarHash: myAvatarHash,
-                          linkedParentUid: linkedParentUid,
-                          hasSecondParent: hasSecondParent,
-                          familyChildren: familyChildren,
-                          maxChildrenByTariff: maxChildrenByTariff,
-                          isParentOnline: _isParentOnline,
-                          isChildOnline: _isChildOnline,
-                          onOpenMyProfile: _openMyProfile,
-                          onMemberTap: (info) =>
-                              ParentInfoSheets.showMemberInfo(context, info),
-                          onAddSecondParentTap: () =>
-                              ParentInfoSheets.showAddSecondMember(
-                            context,
-                            onGenerateQr: () => Navigator.push(
+                        const SizedBox(height: 18),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 16, 10),
+                          child: Text(
+                            'ЧЛЕНЫ СЕМЬИ',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.1,
+                              color: soft.textSecondary,
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: _ParentGridSection(
+                            currentUid: _currentUid,
+                            myName: myName,
+                            myRole: myRole,
+                            myBirthDate: myBirthDate,
+                            myAvatarHash: myAvatarHash,
+                            linkedParentUid: linkedParentUid,
+                            hasSecondParent: hasSecondParent,
+                            familyChildren: familyChildren,
+                            maxChildrenByTariff: maxChildrenByTariff,
+                            isParentOnline: _isParentOnline,
+                            isChildOnline: _isChildOnline,
+                            onOpenMyProfile: _openMyProfile,
+                            onMemberTap: (FamilyMemberInfo info) =>
+                                ParentInfoSheets.showMemberInfo(context, info),
+                            onAddSecondParentTap: () =>
+                                ParentInfoSheets.showAddSecondMember(
+                                  context,
+                                  onGenerateQr: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          const GenerateParentQrScreen(),
+                                    ),
+                                  ),
+                                  onScanQr: _handleScanButtonTap,
+                                ),
+                            onLinkedChildTap: (childId, childName) =>
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => ChildDetailScreen(
+                                      childId: childId,
+                                      childName: childName,
+                                    ),
+                                  ),
+                                ),
+                            onUnlinkedChildTap: (childId, childName) =>
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => ChildQrDisplayScreen(
+                                      childId: childId,
+                                      childName: childName,
+                                    ),
+                                  ),
+                                ),
+                            onAddChildTap: () => Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => const GenerateParentQrScreen(),
+                                builder: (_) => const AddChildScreen(),
                               ),
-                            ),
-                            onScanQr: _handleScanButtonTap,
-                          ),
-                          onLinkedChildTap: (childId, childName) =>
-                              Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => ChildDetailScreen(
-                                childId: childId,
-                                childName: childName,
-                              ),
-                            ),
-                          ),
-                          onUnlinkedChildTap: (childId, childName) =>
-                              Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => ChildQrDisplayScreen(
-                                childId: childId,
-                                childName: childName,
-                              ),
-                            ),
-                          ),
-                          onAddChildTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const AddChildScreen(),
                             ),
                           ),
                         ),
                         if (_notificationsDisabledWarning) ...[
                           const SizedBox(height: 14),
-                          _NotificationWarningBanner(
-                            onOpenSettings: () => openAppSettings(),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: _NotificationWarningBanner(
+                              onOpenSettings: () => openAppSettings(),
+                            ),
                           ),
                         ],
                       ],
                     ),
                   ),
-                  bottomNavigationBar: _ParentBottomBar(
+                  bottomNavigationBar: ParentBottomBar(
                     unreadChatCount: unreadCount,
                     protectionPercent: protectionReport.percent,
                     onChatTap: () {
@@ -925,10 +793,11 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                     },
                     onProtectionTap: () =>
                         ParentInfoSheets.showProtectionDetails(
-                      context,
-                      protectionReport,
-                    ),
-                    onSettingsTap: () => _showSettingsSheet(context),
+                          context,
+                          protectionReport,
+                        ),
+                    onSettingsTap: () =>
+                        _showSettingsSheet(context, currentPlan: currentPlan),
                   ),
                 );
               },
@@ -982,7 +851,7 @@ class _ParentGridSection extends StatelessWidget {
   Widget _buildSecondParentCell(BuildContext context) {
     final partnerUid = linkedParentUid?.trim() ?? '';
     if (!hasSecondParent || partnerUid.isEmpty) {
-      return _AddSlotTile(
+      return FamilyMemberAddTile(
         icon: Icons.person_add_alt_1_rounded,
         title: 'Второй родитель',
         subtitle: 'Добавить по QR',
@@ -994,7 +863,7 @@ class _ParentGridSection extends StatelessWidget {
       stream: FirebaseDatabase.instance.ref('users/$partnerUid').onValue,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return _AddSlotTile(
+          return FamilyMemberAddTile(
             icon: Icons.error_outline_rounded,
             title: 'Второй родитель',
             subtitle: 'Ошибка доступа',
@@ -1003,8 +872,12 @@ class _ParentGridSection extends StatelessWidget {
         }
         final raw = snapshot.data?.snapshot.value;
         if (raw is! Map) {
-          return const _GridSurface(
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          return const SizedBox(
+            height: 84,
+            child: SoftSurface(
+              radius: 20,
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            ),
           );
         }
         final data = Map<dynamic, dynamic>.from(raw);
@@ -1014,9 +887,10 @@ class _ParentGridSection extends StatelessWidget {
         final avatar = data['avatarHash']?.toString() ?? '';
         final online = isParentOnline(data);
 
-        return _MemberGridTile(
-          name: '$role $name',
-          subtitle: online ? 'В сети' : 'Не в сети',
+        return FamilyMemberTile(
+          memberId: partnerUid,
+          roleLabel: role,
+          name: name,
           statusColor: online ? AppTheme.successColor : Colors.redAccent,
           avatarBase64: avatar,
           fallbackIcon: Icons.person_rounded,
@@ -1037,7 +911,8 @@ class _ParentGridSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool canAddChild = maxChildrenByTariff == null ||
+    final bool canAddChild =
+        maxChildrenByTariff == null ||
         familyChildren.length < maxChildrenByTariff!;
 
     final List<Widget> childTiles = <Widget>[
@@ -1046,28 +921,33 @@ class _ParentGridSection extends StatelessWidget {
         final childData = entry.value;
         final name = childData['name']?.toString() ?? 'Ребёнок';
         final role = childData['familyRole']?.toString() ?? 'Ребёнок';
+        final gender = AppTheme.resolveGenderFromRole(
+          childData['gender']?.toString() ?? role,
+        );
         final avatar = childData['avatarHash']?.toString() ?? '';
         final bool isLinked = childData['isLinked'] == true;
         final bool isOnline = isLinked && isChildOnline(childData);
 
-        return _MemberGridTile(
-          name: '$role $name',
-          subtitle: !isLinked
-              ? 'Ждёт привязки'
-              : (isOnline ? 'В сети' : 'Офлайн'),
+        return FamilyMemberTile(
+          memberId: childId,
+          roleLabel: role,
+          name: name,
           statusColor: !isLinked
               ? AppTheme.warningColor
               : (isOnline ? AppTheme.successColor : Colors.redAccent),
           avatarBase64: avatar,
-          fallbackIcon:
-              isLinked ? Icons.child_care_rounded : Icons.hourglass_top_rounded,
+          fallbackIcon: isLinked
+              ? Icons.child_care_rounded
+              : Icons.hourglass_top_rounded,
+          role: 'child',
+          gender: gender,
           onTap: () => isLinked
               ? onLinkedChildTap(childId, name)
               : onUnlinkedChildTap(childId, name),
         );
       }),
       if (canAddChild)
-        _AddSlotTile(
+        FamilyMemberAddTile(
           icon: Icons.child_care_rounded,
           title: 'Добавить ребёнка',
           subtitle: maxChildrenByTariff != null
@@ -1103,12 +983,14 @@ class _ParentGridSection extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: _MemberGridTile(
-                name: '$myRole $myName',
-                subtitle: 'Вы • В сети',
+              child: FamilyMemberTile(
+                memberId: currentUid,
+                roleLabel: myRole,
+                name: myName,
                 statusColor: AppTheme.successColor,
                 avatarBase64: myAvatarHash,
                 fallbackIcon: Icons.person_rounded,
+                localUpdateNotifier: GithubUpdateService.activityNotifier,
                 onTap: onOpenMyProfile,
               ),
             ),
@@ -1122,176 +1004,6 @@ class _ParentGridSection extends StatelessWidget {
   }
 }
 
-class _GridSurface extends StatelessWidget {
-  final Widget child;
-  final VoidCallback? onTap;
-  final bool dashed;
-
-  const _GridSurface({
-    required this.child,
-    this.onTap,
-    this.dashed = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final borderColor = isDark
-        ? AppTheme.darkButtonBorder
-        : AppTheme.lightButtonBorder;
-
-    return Material(
-      color: theme.colorScheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(
-          color: borderColor,
-          width: dashed ? 1.4 : 1.0,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: 128,
-          child: child,
-        ),
-      ),
-    );
-  }
-}
-
-class _MemberGridTile extends StatelessWidget {
-  final String name;
-  final String subtitle;
-  final Color statusColor;
-  final String avatarBase64;
-  final IconData fallbackIcon;
-  final VoidCallback onTap;
-
-  const _MemberGridTile({
-    required this.name,
-    required this.subtitle,
-    required this.statusColor,
-    required this.avatarBase64,
-    required this.fallbackIcon,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return _GridSurface(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            UserAvatarWidget(
-              avatarBase64: avatarBase64,
-              radius: 26,
-              fallbackIcon: fallbackIcon,
-              fallbackBackgroundColor:
-                  theme.colorScheme.primary.withValues(alpha: 0.12),
-              fallbackIconColor: theme.colorScheme.primary,
-              borderWidth: 2.5,
-              borderColor: statusColor,
-              showShadow: false,
-              updateNotifier: GithubUpdateService.activityNotifier,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: theme.colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: statusColor,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AddSlotTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  const _AddSlotTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return _GridSurface(
-      dashed: true,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SizedBox(
-              height: 44,
-              child: Icon(
-                icon,
-                size: 28,
-                color: theme.colorScheme.primary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: theme.colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11.5,
-                color: theme.textTheme.bodyMedium?.color,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _NotificationWarningBanner extends StatelessWidget {
   final VoidCallback onOpenSettings;
 
@@ -1299,20 +1011,12 @@ class _NotificationWarningBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final soft = AppTheme.softOf(context);
 
-    return Container(
+    return SoftInsetBox(
+      radius: 18,
+      showInsetShadow: false,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: isDark
-            ? AppTheme.warningColor.withValues(alpha: 0.14)
-            : Colors.amber.shade50,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppTheme.warningColor.withValues(alpha: 0.6),
-        ),
-      ),
       child: Row(
         children: [
           const Icon(
@@ -1327,166 +1031,17 @@ class _NotificationWarningBanner extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: theme.colorScheme.onSurface,
+                color: soft.textPrimary,
               ),
             ),
           ),
-          TextButton(
+          SoftButton(
             onPressed: onOpenSettings,
-            child: const Text('Включить'),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: const Text('Включить', style: TextStyle(fontSize: 12)),
           ),
         ],
       ),
     );
   }
 }
-
-class _ParentBottomBar extends StatelessWidget {
-  final int unreadChatCount;
-  final int protectionPercent;
-  final VoidCallback onChatTap;
-  final VoidCallback onProtectionTap;
-  final VoidCallback onSettingsTap;
-
-  const _ParentBottomBar({
-    required this.unreadChatCount,
-    required this.protectionPercent,
-    required this.onChatTap,
-    required this.onProtectionTap,
-    required this.onSettingsTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final protectionColor = protectionPercent >= 80
-        ? AppTheme.successColor
-        : (protectionPercent >= 50 ? AppTheme.warningColor : AppTheme.errorColor);
-
-    final barFill = isDark
-        ? const Color(0xFF151922)
-        : theme.colorScheme.surface;
-    final barBorder = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : AppTheme.lightButtonBorder;
-
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-        child: Material(
-          color: barFill,
-          shape: StadiumBorder(
-            side: BorderSide(color: barBorder, width: 1),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _BottomBarButton(
-                    icon: Icons.chat_bubble_rounded,
-                    label: 'Чат',
-                    badgeCount: unreadChatCount,
-                    color: theme.colorScheme.primary,
-                    onTap: onChatTap,
-                  ),
-                ),
-                Expanded(
-                  child: _BottomBarButton(
-                    icon: Icons.shield_rounded,
-                    label: 'Защита $protectionPercent%',
-                    color: protectionColor,
-                    onTap: onProtectionTap,
-                  ),
-                ),
-                Expanded(
-                  child: _BottomBarButton(
-                    icon: Icons.settings_rounded,
-                    label: 'Настройки',
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
-                    onTap: onSettingsTap,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _BottomBarButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final int badgeCount;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _BottomBarButton({
-    required this.icon,
-    required this.label,
-    this.badgeCount = 0,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(icon, size: 22, color: color),
-                if (badgeCount > 0)
-                  Positioned(
-                    top: -5,
-                    right: -9,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppTheme.errorColor,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        badgeCount > 99 ? '99+' : '$badgeCount',
-                        style: const TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: color,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-} 

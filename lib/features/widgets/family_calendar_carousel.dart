@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_theme.dart';
+import 'soft_surface.dart';
 
 class FamilyCalendarEvent {
   final String id;
@@ -24,6 +25,8 @@ class FamilyCalendarCarousel extends StatefulWidget {
   final List<FamilyCalendarEvent> events;
   final int daysBefore;
   final int daysAfter;
+  final String role;
+  final String gender;
 
   /// Заглушка кликабельности: по умолчанию false, чтобы тапы не триггерили действия.
   final bool interactive;
@@ -38,6 +41,8 @@ class FamilyCalendarCarousel extends StatefulWidget {
     this.events = const [],
     this.daysBefore = 14,
     this.daysAfter = 21,
+    this.role = 'parent',
+    this.gender = 'boy',
     this.interactive = false,
     this.eventsPlaceholderText,
   });
@@ -213,20 +218,12 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final primary = theme.colorScheme.primary;
-
-    final panelSurface =
-        isDark ? const Color(0xFF151922) : theme.colorScheme.surface;
-    final tileSurface =
-        isDark ? AppTheme.darkSurfaceElevated : theme.colorScheme.surface;
-    final borderColor =
-        isDark ? AppTheme.darkButtonBorder : AppTheme.lightButtonBorder;
-    final textPrimary =
-        isDark ? AppTheme.darkTextPrimary : AppTheme.parentTextPrimary;
-    final textSecondary =
-        isDark ? AppTheme.darkTextSecondary : AppTheme.parentTextSecondary;
+    final soft = AppTheme.softOf(
+      context,
+      role: widget.role,
+      gender: widget.gender,
+    );
+    final primary = soft.accent;
 
     final activeDate = widget.interactive
         ? widget.selectedDate
@@ -239,51 +236,65 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          margin: const EdgeInsets.only(bottom: 6),
-          decoration: BoxDecoration(
-            color: panelSurface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: borderColor),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                Icons.event_note_rounded,
-                size: 16,
-                color: primary,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  placeholderText,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: textSecondary,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SoftSurface(
+            radius: 20,
+            role: widget.role,
+            gender: widget.gender,
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: primary.withValues(alpha: soft.isDark ? 0.2 : 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    Icons.event_note_rounded,
+                    size: 16,
+                    color: primary,
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: primary.withValues(alpha: isDark ? 0.22 : 0.12),
-                  borderRadius: AppTheme.pillRadius,
-                ),
-                child: Text(
-                  'Скоро',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? textPrimary : primary,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    placeholderText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: soft.textPrimary.withValues(alpha: 0.85),
+                    ),
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: primary.withValues(alpha: soft.isDark ? 0.24 : 0.18),
+                    borderRadius: AppTheme.pillRadius,
+                    border: Border.all(
+                      color: primary.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Text(
+                    'Скоро',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: soft.isDark
+                          ? soft.textPrimary
+                          : const Color(0xFF1F6E5A),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         LayoutBuilder(
@@ -299,7 +310,7 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
             final sidePad = _sidePadding();
 
             return SizedBox(
-              height: 88,
+              height: 94,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
@@ -335,12 +346,12 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
                         final dayEvents = _eventsForDay(day);
 
                         final size = _widthForIndex(index);
-                        final bgColor = isToday ? primary : tileSurface;
-                        final fgColor =
-                            isToday ? theme.colorScheme.onPrimary : textPrimary;
+                        final highlightTile = isToday || isCentered;
+                        final bgColor = soft.surfaceElevated;
+                        final fgColor = isToday ? primary : soft.textPrimary;
                         final weekdayColor = isToday
-                            ? theme.colorScheme.onPrimary.withValues(alpha: 0.88)
-                            : textSecondary;
+                            ? primary.withValues(alpha: 0.9)
+                            : soft.textSecondary;
 
                         return Padding(
                           padding: EdgeInsets.only(
@@ -364,11 +375,18 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
                                   color: bgColor,
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
-                                    color: isCentered
-                                        ? AppTheme.successColor
-                                        : borderColor,
-                                    width: isCentered ? 2.0 : 1.0,
+                                    color: highlightTile
+                                        ? primary.withValues(alpha: 0.72)
+                                        : soft.border,
+                                    width: highlightTile ? 1.8 : 1.0,
                                   ),
+                                  boxShadow: isToday
+                                      ? soft.accentGlowShadows(blur: 14)
+                                      : soft.outsetShadows(
+                                          blur: 10,
+                                          offset: 4,
+                                          strength: isCentered ? 0.95 : 0.75,
+                                        ),
                                 ),
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
@@ -376,7 +394,7 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
                                     Text(
                                       _weekdaysRu[day.weekday - 1],
                                       style: TextStyle(
-                                        fontSize: isToday ? 10 : 9.5,
+                                        fontSize: isToday ? 10.5 : 9.5,
                                         fontWeight: isToday
                                             ? FontWeight.w700
                                             : FontWeight.w500,
@@ -388,21 +406,21 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
                                     Text(
                                       '${day.day}',
                                       style: TextStyle(
-                                        fontSize: isToday ? 16 : 14,
-                                        fontWeight: FontWeight.w700,
+                                        fontSize: isToday ? 17 : 14.5,
+                                        fontWeight: FontWeight.w800,
                                         color: fgColor,
                                         height: 1.05,
                                       ),
                                     ),
-                                    if (dayEvents.isNotEmpty) ...[
-                                      const SizedBox(height: 2),
+                                    const SizedBox(height: 3),
+                                    if (dayEvents.isNotEmpty)
                                       Row(
                                         mainAxisAlignment:
                                             MainAxisAlignment.center,
                                         children:
                                             dayEvents.take(3).map((ev) {
                                           final dotColor = isToday
-                                              ? theme.colorScheme.onPrimary
+                                              ? primary
                                               : (ev.color ??
                                                   AppTheme.warningColor);
                                           return Container(
@@ -417,8 +435,19 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
                                             ),
                                           );
                                         }).toList(),
+                                      )
+                                    else
+                                      Container(
+                                        width: 4,
+                                        height: 4,
+                                        decoration: BoxDecoration(
+                                          color: (isToday
+                                                  ? primary
+                                                  : soft.textSecondary)
+                                              .withValues(alpha: 0.35),
+                                          shape: BoxShape.circle,
+                                        ),
                                       ),
-                                    ],
                                   ],
                                 ),
                               ),
@@ -428,23 +457,23 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
                       },
                     ),
                   ),
-                  const Positioned(
+                  Positioned(
                     top: 0,
                     child: IgnorePointer(
                       child: Icon(
                         Icons.arrow_drop_down_rounded,
-                        size: 18,
-                        color: AppTheme.successColor,
+                        size: 16,
+                        color: primary.withValues(alpha: 0.75),
                       ),
                     ),
                   ),
-                  const Positioned(
+                  Positioned(
                     bottom: 0,
                     child: IgnorePointer(
                       child: Icon(
                         Icons.arrow_drop_up_rounded,
-                        size: 18,
-                        color: AppTheme.successColor,
+                        size: 16,
+                        color: primary.withValues(alpha: 0.75),
                       ),
                     ),
                   ),

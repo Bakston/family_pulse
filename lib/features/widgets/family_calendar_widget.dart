@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../core/app_theme.dart';
+import 'soft_surface.dart';
 
 class FamilyCalendarWidget extends StatefulWidget {
   final DateTime selectedDate;
@@ -10,8 +12,11 @@ class FamilyCalendarWidget extends StatefulWidget {
   /// Задел под будущий календарь событий: дата (без времени) -> список цветов точек
   final Map<DateTime, List<Color>>? eventMarkers;
 
-  /// Необязательная палитра (если null — используется светлый стиль родительской панели)
+  /// Необязательная палитра (оставлена для обратной совместимости; приоритет у AppTheme.softOf)
   final AppPalette? palette;
+
+  final String role;
+  final String gender;
 
   /// Показывать ли кнопку быстрого перехода на «Сегодня»
   final bool showTodayButton;
@@ -24,6 +29,8 @@ class FamilyCalendarWidget extends StatefulWidget {
     this.lastDate,
     this.eventMarkers,
     this.palette,
+    this.role = 'parent',
+    this.gender = 'boy',
     this.showTodayButton = true,
   });
 
@@ -35,6 +42,8 @@ class FamilyCalendarWidget extends StatefulWidget {
     DateTime? lastDate,
     String title = 'Выберите дату',
     AppPalette? palette,
+    String role = 'parent',
+    String gender = 'boy',
     Map<DateTime, List<Color>>? eventMarkers,
   }) {
     DateTime tempSelected = DateTime(
@@ -43,39 +52,49 @@ class FamilyCalendarWidget extends StatefulWidget {
       initialDate.day,
     );
 
-    final bgColor = palette != null
-        ? palette.background.withValues(alpha: 0.97)
-        : Colors.white;
-    final titleColor = palette?.textPrimary ?? Colors.black87;
-    final accentColor = palette?.primaryAccent ?? Colors.blue.shade700;
+    final soft = AppTheme.softOf(context, role: role, gender: gender);
+    final accentColor = palette?.primaryAccent ?? soft.accent;
+    final titleColor = palette?.textPrimary ?? soft.textPrimary;
+    final secondaryColor = palette?.textSecondary ?? soft.textSecondary;
 
     return showDialog<DateTime>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (builderContext, setDialogState) => AlertDialog(
-          backgroundColor: bgColor,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+          backgroundColor: soft.background,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 24,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(24),
-            side: palette != null
-                ? BorderSide(
-                    color: palette.primaryAccent.withValues(alpha: 0.35),
-                    width: 1.2,
-                  )
-                : BorderSide.none,
+            side: BorderSide(
+              color: accentColor.withValues(alpha: soft.isDark ? 0.4 : 0.25),
+              width: 1.2,
+            ),
           ),
           titlePadding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-          contentPadding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+          contentPadding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
           title: Row(
             children: [
-              Icon(Icons.calendar_month_rounded, color: accentColor, size: 22),
-              const SizedBox(width: 8),
+              SoftSurface(
+                radius: 12,
+                padding: const EdgeInsets.all(7),
+                role: role,
+                gender: gender,
+                child: Icon(
+                  Icons.calendar_month_rounded,
+                  color: accentColor,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   title,
                   style: TextStyle(
                     fontSize: 17,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w800,
                     color: titleColor,
                   ),
                 ),
@@ -89,36 +108,34 @@ class FamilyCalendarWidget extends StatefulWidget {
               firstDate: firstDate,
               lastDate: lastDate,
               palette: palette,
+              role: role,
+              gender: gender,
               eventMarkers: eventMarkers,
               onDateSelected: (date) {
                 setDialogState(() => tempSelected = date);
               },
             ),
           ),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
               child: Text(
                 'Отмена',
                 style: TextStyle(
-                  color: palette?.textSecondary ?? Colors.black54,
+                  color: secondaryColor,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: accentColor,
-                foregroundColor:
-                    palette != null ? palette.background : Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
+            SoftButton(
+              filled: true,
+              radius: 14,
+              role: role,
+              gender: gender,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               onPressed: () => Navigator.pop(dialogContext, tempSelected),
-              child: const Text(
-                'Выбрать',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
+              child: const Text('Выбрать'),
             ),
           ],
         ),
@@ -227,9 +244,7 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
     if (delta < 0 && !_canGoPrevMonth) return;
     if (delta > 0 && !_canGoNextMonth) return;
 
-    setState(() {
-      _displayedMonth = target;
-    });
+    setState(() => _displayedMonth = target);
   }
 
   void _jumpToToday() {
@@ -254,28 +269,27 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final soft = AppTheme.softOf(
+      context,
+      role: widget.role,
+      gender: widget.gender,
+    );
     final p = widget.palette;
-    final Color primaryText = p?.textPrimary ?? Colors.black87;
-    final Color secondaryText = p?.textSecondary ?? Colors.black54;
-    final Color accentColor = p?.primaryAccent ?? Colors.blue.shade700;
-    final Color selectedTextColor = p != null ? p.background : Colors.white;
-    final Color cardBg = p?.glassPanel ?? Colors.white;
+
+    final Color primaryText = p?.textPrimary ?? soft.textPrimary;
+    final Color secondaryText = p?.textSecondary ?? soft.textSecondary;
+    final Color accentColor = p?.primaryAccent ?? soft.accent;
+    final Color selectedTextColor = soft.onAccent;
 
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final bool canSelectToday = !_isDateDisabled(today);
 
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: p != null
-              ? p.primaryAccent.withValues(alpha: 0.25)
-              : Colors.grey.shade200,
-        ),
-      ),
+    return SoftSurface(
+      radius: 20,
+      padding: const EdgeInsets.all(12),
+      role: widget.role,
+      gender: widget.gender,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -284,10 +298,9 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
             children: [
               Flexible(
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () {
-                    setState(() => _isYearPickerOpen = !_isYearPickerOpen);
-                  },
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () =>
+                      setState(() => _isYearPickerOpen = !_isYearPickerOpen),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 6,
@@ -304,7 +317,7 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 15,
-                              fontWeight: FontWeight.bold,
+                              fontWeight: FontWeight.w800,
                               color: primaryText,
                             ),
                           ),
@@ -325,60 +338,54 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
               if (widget.showTodayButton &&
                   canSelectToday &&
                   !_isSameDay(widget.selectedDate, today))
-                TextButton(
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    minimumSize: const Size(0, 30),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  onPressed: _jumpToToday,
-                  child: Text(
-                    'Сегодня',
-                    maxLines: 1,
-                    softWrap: false,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: accentColor,
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: SoftSurface(
+                    radius: 12,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    role: widget.role,
+                    gender: widget.gender,
+                    onTap: _jumpToToday,
+                    child: Text(
+                      'Сегодня',
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: accentColor,
+                      ),
                     ),
                   ),
                 ),
               if (!_isYearPickerOpen) ...[
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                  visualDensity: VisualDensity.compact,
+                _NavIconButton(
                   tooltip: 'Предыдущий месяц',
-                  onPressed: _canGoPrevMonth ? () => _changeMonth(-1) : null,
-                  icon: Icon(
-                    Icons.chevron_left_rounded,
-                    size: 22,
-                    color: _canGoPrevMonth
-                        ? primaryText
-                        : secondaryText.withValues(alpha: 0.3),
-                  ),
+                  icon: Icons.chevron_left_rounded,
+                  enabled: _canGoPrevMonth,
+                  accentColor: primaryText,
+                  disabledColor: secondaryText.withValues(alpha: 0.3),
+                  onTap: () => _changeMonth(-1),
                 ),
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                  visualDensity: VisualDensity.compact,
+                const SizedBox(width: 4),
+                _NavIconButton(
                   tooltip: 'Следующий месяц',
-                  onPressed: _canGoNextMonth ? () => _changeMonth(1) : null,
-                  icon: Icon(
-                    Icons.chevron_right_rounded,
-                    size: 22,
-                    color: _canGoNextMonth
-                        ? primaryText
-                        : secondaryText.withValues(alpha: 0.3),
-                  ),
+                  icon: Icons.chevron_right_rounded,
+                  enabled: _canGoNextMonth,
+                  accentColor: primaryText,
+                  disabledColor: secondaryText.withValues(alpha: 0.3),
+                  onTap: () => _changeMonth(1),
                 ),
               ],
             ],
           ),
-          const SizedBox(height: 8),
-
+          const SizedBox(height: 10),
           if (_isYearPickerOpen)
             _buildYearMonthSelector(
+              soft: soft,
               primaryText: primaryText,
               secondaryText: secondaryText,
               accentColor: accentColor,
@@ -406,10 +413,10 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
                           child: Text(
                             _weekdayShort[idx],
                             style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
                               color: isWeekend
-                                  ? Colors.redAccent.withValues(alpha: 0.85)
+                                  ? AppTheme.errorColor.withValues(alpha: 0.85)
                                   : secondaryText,
                             ),
                           ),
@@ -417,10 +424,10 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
                       );
                     }),
                   ),
-                  const SizedBox(height: 6),
-
+                  const SizedBox(height: 8),
                   // СЕТКА ЧИСЕЛ МЕСЯЦА
                   _buildDaysGrid(
+                    soft: soft,
                     today: today,
                     primaryText: primaryText,
                     secondaryText: secondaryText,
@@ -436,6 +443,7 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
   }
 
   Widget _buildYearMonthSelector({
+    required SoftThemeExtension soft,
     required Color primaryText,
     required Color secondaryText,
     required Color accentColor,
@@ -448,58 +456,69 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          height: 150,
-          child: GridView.builder(
-            controller: _yearScrollController,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 4,
-              childAspectRatio: 2.1,
-              mainAxisSpacing: 6,
-              crossAxisSpacing: 6,
-            ),
-            itemCount: yearsCount,
-            itemBuilder: (context, index) {
-              final year = endYear - index;
-              final isSelected = year == _displayedMonth.year;
-              return InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () {
-                  int targetMonth = _displayedMonth.month;
-                  if (year == _minDate.year && targetMonth < _minDate.month) {
-                    targetMonth = _minDate.month;
-                  }
-                  if (year == _maxDate.year && targetMonth > _maxDate.month) {
-                    targetMonth = _maxDate.month;
-                  }
-                  setState(() {
-                    _displayedMonth = DateTime(year, targetMonth, 1);
-                    _isYearPickerOpen = false;
-                  });
-                },
-                child: Container(
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? accentColor
-                        : accentColor.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    '$year',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.w500,
-                      color: isSelected ? selectedTextColor : primaryText,
+        SoftInsetBox(
+          radius: 16,
+          padding: const EdgeInsets.all(8),
+          role: widget.role,
+          gender: widget.gender,
+          child: SizedBox(
+            height: 150,
+            child: GridView.builder(
+              controller: _yearScrollController,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4,
+                childAspectRatio: 2.1,
+                mainAxisSpacing: 6,
+                crossAxisSpacing: 6,
+              ),
+              itemCount: yearsCount,
+              itemBuilder: (context, index) {
+                final year = endYear - index;
+                final isSelected = year == _displayedMonth.year;
+                return InkWell(
+                  borderRadius: BorderRadius.circular(11),
+                  onTap: () {
+                    int targetMonth = _displayedMonth.month;
+                    if (year == _minDate.year &&
+                        targetMonth < _minDate.month) {
+                      targetMonth = _minDate.month;
+                    }
+                    if (year == _maxDate.year &&
+                        targetMonth > _maxDate.month) {
+                      targetMonth = _maxDate.month;
+                    }
+                    setState(() {
+                      _displayedMonth = DateTime(year, targetMonth, 1);
+                      _isYearPickerOpen = false;
+                    });
+                  },
+                  child: Container(
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? accentColor
+                          : soft.surfaceElevated.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                        color: isSelected ? accentColor : soft.border,
+                      ),
+                    ),
+                    child: Text(
+                      '$year',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight:
+                            isSelected ? FontWeight.w800 : FontWeight.w600,
+                        color: isSelected ? selectedTextColor : primaryText,
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
-        const Divider(height: 16),
+        const SizedBox(height: 10),
         Wrap(
           spacing: 6,
           runSpacing: 6,
@@ -513,7 +532,7 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
             final isSelected = monthNum == _displayedMonth.month;
 
             return InkWell(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               onTap: disabled
                   ? null
                   : () {
@@ -529,16 +548,20 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
                 decoration: BoxDecoration(
                   color: isSelected
                       ? accentColor
-                      : accentColor.withValues(alpha: disabled ? 0.02 : 0.08),
-                  borderRadius: BorderRadius.circular(8),
+                      : soft.surfaceElevated
+                          .withValues(alpha: disabled ? 0.3 : 0.85),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isSelected ? accentColor : soft.border,
+                  ),
                 ),
                 child: Text(
                   _monthNames[idx].substring(0, 3),
                   style: TextStyle(
                     fontSize: 12,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                     color: disabled
-                        ? secondaryText.withValues(alpha: 0.3)
+                        ? secondaryText.withValues(alpha: 0.35)
                         : (isSelected ? selectedTextColor : primaryText),
                   ),
                 ),
@@ -551,6 +574,7 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
   }
 
   Widget _buildDaysGrid({
+    required SoftThemeExtension soft,
     required DateTime today,
     required Color primaryText,
     required Color secondaryText,
@@ -569,9 +593,9 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
       physics: const NeverScrollableScrollPhysics(),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 7,
-        childAspectRatio: 1.05,
-        mainAxisSpacing: 4,
-        crossAxisSpacing: 4,
+        childAspectRatio: 1.0,
+        mainAxisSpacing: 6,
+        crossAxisSpacing: 6,
       ),
       itemCount: totalCells,
       itemBuilder: (context, index) {
@@ -590,29 +614,43 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
 
         Color textColor;
         if (isDisabled) {
-          textColor = secondaryText.withValues(alpha: 0.3);
+          textColor = secondaryText.withValues(alpha: 0.35);
         } else if (isSelected) {
           textColor = selectedTextColor;
+        } else if (isToday) {
+          textColor = accentColor;
         } else if (isWeekend) {
-          textColor = Colors.redAccent;
+          textColor = AppTheme.errorColor;
         } else {
           textColor = primaryText;
         }
 
+        final bool highlightTile = isSelected || isToday;
+
         return InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           onTap: isDisabled ? null : () => widget.onDateSelected(cellDate),
-          child: Container(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOutCubic,
             decoration: BoxDecoration(
-              color: isSelected
-                  ? accentColor
-                  : (isToday
-                      ? accentColor.withValues(alpha: 0.12)
-                      : Colors.transparent),
-              borderRadius: BorderRadius.circular(12),
-              border: isToday && !isSelected
-                  ? Border.all(color: accentColor, width: 1.3)
-                  : null,
+              color: isSelected ? accentColor : soft.surfaceElevated,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: highlightTile
+                    ? accentColor.withValues(alpha: isSelected ? 1.0 : 0.72)
+                    : soft.border,
+                width: highlightTile ? 1.6 : 1.0,
+              ),
+              boxShadow: isToday
+                  ? soft.accentGlowShadows(blur: 12)
+                  : (isDisabled
+                      ? null
+                      : soft.outsetShadows(
+                          blur: 8,
+                          offset: 3,
+                          strength: isSelected ? 0.95 : 0.55,
+                        )),
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -622,13 +660,14 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: (isSelected || isToday)
-                        ? FontWeight.bold
-                        : FontWeight.w500,
+                        ? FontWeight.w800
+                        : FontWeight.w600,
                     color: textColor,
+                    height: 1.05,
                   ),
                 ),
-                if (markers.isNotEmpty) ...[
-                  const SizedBox(height: 2),
+                const SizedBox(height: 3),
+                if (markers.isNotEmpty)
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: markers
@@ -645,13 +684,67 @@ class _FamilyCalendarWidgetState extends State<FamilyCalendarWidget> {
                           ),
                         )
                         .toList(),
+                  )
+                else
+                  Container(
+                    width: 4,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: (isSelected
+                              ? selectedTextColor
+                              : (isToday ? accentColor : secondaryText))
+                          .withValues(alpha: isSelected ? 0.85 : 0.3),
+                    ),
                   ),
-                ],
               ],
             ),
           ),
         );
       },
+    );
+  }
+}
+
+class _NavIconButton extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final bool enabled;
+  final Color accentColor;
+  final Color disabledColor;
+  final VoidCallback onTap;
+
+  const _NavIconButton({
+    required this.tooltip,
+    required this.icon,
+    required this.enabled,
+    required this.accentColor,
+    required this.disabledColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(11),
+        onTap: enabled ? onTap : null,
+        child: Container(
+          width: 32,
+          height: 32,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(11),
+            color: AppTheme.softOf(context).surfaceElevated,
+          ),
+          child: Icon(
+            icon,
+            size: 20,
+            color: enabled ? accentColor : disabledColor,
+          ),
+        ),
+      ),
     );
   }
 }
