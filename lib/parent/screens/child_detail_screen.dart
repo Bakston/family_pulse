@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/models/child_companion.dart';
+import '../../core/services/app_control_service.dart';
 import '../../core/services/companion_service.dart';
 import '../../core/services/daily_tasks_service.dart';
 import '../../core/services/exchange_service.dart';
@@ -16,6 +17,7 @@ import '../../features/widgets/family_map_widget.dart';
 import '../../features/widgets/parent_companion_card.dart';
 import '../../features/widgets/user_avatar_widget.dart';
 import 'child_apps_screen.dart';
+import 'child_overview_view.dart';
 import 'child_profile_edit_screen.dart';
 import 'child_tasks_history_screen.dart';
 import 'child_tasks_management_screen.dart';
@@ -23,6 +25,9 @@ import 'child_tasks_management_screen.dart';
 class ChildDetailScreen extends StatefulWidget {
   final String childId;
   final String childName;
+
+  /// Поставить true, чтобы вернуть прежний экран с «папками».
+  static bool useOldLayout = false;
 
   const ChildDetailScreen({
     super.key,
@@ -393,6 +398,148 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
     return ParentCompanionCard.resolveGenderPrefix(rawGender);
   }
 
+  /// Нижняя панель, которая обновляется вместе с данными ребёнка.
+  void _openLiveSheet(
+    Map<dynamic, dynamic> initialData,
+    Widget Function(Map<dynamic, dynamic> data) builder,
+  ) {
+    final stream = _childRef.onValue;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: AppTheme.softOf(context).background,
+      builder: (_) => StreamBuilder<DatabaseEvent>(
+        stream: stream,
+        builder: (_, snapshot) {
+          final value = snapshot.data?.snapshot.value;
+          final data =
+              value is Map ? Map<dynamic, dynamic>.from(value) : initialData;
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            child: builder(data),
+          );
+        },
+      ),
+    );
+  }
+
+  ({
+    String title,
+    String status,
+    int current,
+    int target,
+    int activeTasks,
+    int pendingActions,
+  }) _readGoal(Map<dynamic, dynamic> childData) {
+    final goalMap = childData['goal'] is Map
+        ? Map<dynamic, dynamic>.from(childData['goal'] as Map)
+        : {};
+    final title = goalMap['title']?.toString() ?? '';
+
+    int pendingActions = 0;
+    if (childData['taskRequests'] is Map) {
+      for (final val in (childData['taskRequests'] as Map).values) {
+        if (val is Map && val['status']?.toString() == 'pending') {
+          pendingActions++;
+        }
+      }
+    }
+
+    int activeTasks = 0;
+    if (childData['tasks'] is Map) {
+      for (final val in (childData['tasks'] as Map).values) {
+        if (val is Map) {
+          final status = val['status']?.toString() ?? 'available';
+          if (status != 'done') activeTasks++;
+          if (status == 'review') pendingActions++;
+        }
+      }
+    }
+
+    return (
+      title: title,
+      status: goalMap['status']?.toString() ??
+          (title.isNotEmpty ? 'active' : 'none'),
+      current: int.tryParse(goalMap['current']?.toString() ?? '0') ?? 0,
+      target: int.tryParse(goalMap['target']?.toString() ?? '0') ?? 0,
+      activeTasks: activeTasks,
+      pendingActions: pendingActions,
+    );
+  }
+
+  Widget _buildStatsCard(
+    Map<dynamic, dynamic> childData, {
+    bool expanded = false,
+  }) {
+    final loc = childData['location'] is Map
+        ? Map<dynamic, dynamic>.from(childData['location'] as Map)
+        : {};
+    return ChildDeviceStatsCard(
+      isOnline: double.tryParse(loc['latitude']?.toString() ?? '') != null &&
+          double.tryParse(loc['longitude']?.toString() ?? '') != null,
+      lastResponseText: _formatTimestamp(loc['timestamp']),
+      batteryLevel:
+          int.tryParse(loc['batteryLevel']?.toString() ?? '100') ?? 100,
+      isCharging: loc['isCharging'] == true,
+      initiallyExpanded: expanded,
+      onForceRefresh: () async {
+        await _childRef.child('commands').update({
+          'forceLocationAt': ServerValue.timestamp,
+        });
+      },
+      childId: widget.childId,
+      childName: childData['name']?.toString() ?? widget.childName,
+    );
+  }
+
+  Widget _buildGoalCard(
+    Map<dynamic, dynamic> childData,
+    String currentChildName, {
+    bool expanded = false,
+  }) {
+    final goal = _readGoal(childData);
+    return ChildGoalCard(
+      goalTitle: goal.title,
+      goalStatus: goal.status,
+      currentPoints: goal.current,
+      targetPoints: goal.target,
+      activeTasksCount: goal.activeTasks,
+      pendingActionsCount: goal.pendingActions,
+      initiallyExpanded: expanded,
+      onApproveGoal: () => _goalActions.approveGoalDirectly(
+        context: context,
+        currentChildName: currentChildName,
+        goalTitle: goal.title,
+        targetPoints: goal.target,
+      ),
+      onEditGoal: () => _goalActions.showEditGoalDialog(
+        context: context,
+        currentChildName: currentChildName,
+        currentTitle: goal.title,
+        currentTarget: goal.target,
+        currentPoints: goal.current,
+        isPendingApproval: goal.status == 'pending',
+      ),
+      onRejectGoal: () => _goalActions.rejectGoal(
+        context: context,
+        currentChildName: currentChildName,
+        goalTitle: goal.title,
+        targetPoints: goal.target,
+      ),
+      onFinishGoalEarly: () => _goalActions.completeGoalEarly(
+        context: context,
+        currentChildName: currentChildName,
+        goalTitle: goal.title,
+        currentPoints: goal.current,
+        targetPoints: goal.target,
+      ),
+      onOpenTasksPressed: () => _openTasksManagementScreen(currentChildName),
+      onOpenHistoryPressed: () => _openTasksHistoryScreen(currentChildName),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -483,7 +630,6 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
             int.tryParse(locData['batteryLevel']?.toString() ?? '100') ?? 100;
         final bool isCharging = locData['isCharging'] == true;
 
-        final bool hasCoords = lat != null && lng != null;
         final double speedValueKmh = speed > 0 ? speed * 3.6 : 0.0;
 
         final List<GeofencePoint> geofencesList = [];
@@ -517,46 +663,104 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
           });
         }
 
-        final goalMap = childData['goal'] is Map
-            ? Map<dynamic, dynamic>.from(childData['goal'] as Map)
-            : {};
-        final goalTitle = goalMap['title']?.toString() ?? '';
-        final goalStatus = goalMap['status']?.toString() ??
-            (goalTitle.isNotEmpty ? 'active' : 'none');
-        final int currentPoints =
-            int.tryParse(goalMap['current']?.toString() ?? '0') ?? 0;
-        final int targetPoints =
-            int.tryParse(goalMap['target']?.toString() ?? '0') ?? 0;
+        final goal = _readGoal(childData);
+        final int currentPoints = goal.current;
 
-        int pendingRequestsCount = 0;
-        if (childData['taskRequests'] is Map) {
-          final rawReqs = Map<dynamic, dynamic>.from(
-            childData['taskRequests'] as Map,
+        if (!ChildDetailScreen.useOldLayout) {
+          return ChildOverviewView(
+            childId: widget.childId,
+            childName: currentChildName,
+            avatarBase64: childAvatarHash,
+            lat: lat,
+            lng: lng,
+            accuracyMeters: accuracy,
+            speedKmh: speedValueKmh,
+            batteryLevel: batteryLevel,
+            isCharging: isCharging,
+            updatedText: _formatTimestamp(timestamp),
+            geofences: geofencesList,
+            onEditProfile: _openProfileEditScreen,
+            onTelemetryTap: () => _openLiveSheet(
+              childData,
+              (data) => _buildStatsCard(data, expanded: true),
+            ),
+            buildTiles: (openPlaces) {
+              final todayMinutes = AppControlService.calculateCategoryMinutes(
+                    childData,
+                  )['total'] ??
+                  0;
+              final pet = companion;
+              return [
+                ChildOverviewTile(
+                  icon: Icons.schedule_rounded,
+                  title: 'Экранное время',
+                  subtitle:
+                      'Сегодня ${AppControlService.formatTotalDuration(todayMinutes)}',
+                  onTap: () => _openLiveSheet(
+                    childData,
+                    (data) => ChildScreenTimeCard(
+                      childName: currentChildName,
+                      childData: data,
+                      initiallyExpanded: true,
+                      onConfigurePressed: () =>
+                          _openAppsScreen(currentChildName),
+                    ),
+                  ),
+                ),
+                ChildOverviewTile(
+                  icon: Icons.apps_rounded,
+                  title: 'Приложения',
+                  subtitle: 'Лимиты и запреты',
+                  onTap: () => _openAppsScreen(currentChildName),
+                ),
+                ChildOverviewTile(
+                  icon: Icons.language_rounded,
+                  title: 'Интернет',
+                  subtitle: 'Фильтр сайтов',
+                  onTap: () => _openAppsScreen(currentChildName),
+                ),
+                ChildOverviewTile(
+                  icon: Icons.star_rounded,
+                  title: 'Задания и цели',
+                  subtitle: goal.target > 0
+                      ? '${goal.current} из ${goal.target} ★'
+                      : 'Цель не задана',
+                  badge: goal.pendingActions,
+                  onTap: () => _openLiveSheet(
+                    childData,
+                    (data) => _buildGoalCard(
+                      data,
+                      currentChildName,
+                      expanded: true,
+                    ),
+                  ),
+                ),
+                ChildOverviewTile(
+                  icon: Icons.pets_rounded,
+                  title: 'Компаньон',
+                  subtitle: pet == null
+                      ? 'Ещё не выбран'
+                      : '${pet.name} · уровень ${pet.level}',
+                  badge: pendingExchangeCount,
+                  onTap: () => _openCompanionExchangeSheet(
+                    currentChildName: currentChildName,
+                    currentStars: currentPoints,
+                    sparksPerStar: sparksPerStar,
+                    exchangeEnabled: exchangeEnabled,
+                    rawExchangeRequests: rawExchangeRequests,
+                  ),
+                ),
+                ChildOverviewTile(
+                  icon: Icons.place_rounded,
+                  title: 'Места',
+                  subtitle: geofencesList.isEmpty
+                      ? 'Дом, школа, кружок'
+                      : 'Сохранено: ${geofencesList.length}',
+                  onTap: openPlaces,
+                ),
+              ];
+            },
           );
-          rawReqs.forEach((key, val) {
-            if (val is Map && val['status']?.toString() == 'pending') {
-              pendingRequestsCount++;
-            }
-          });
-        }
-
-        int activeTasksCount = 0;
-        int reviewTasksCount = 0;
-        if (childData['tasks'] is Map) {
-          final rawTasks = Map<dynamic, dynamic>.from(
-            childData['tasks'] as Map,
-          );
-          rawTasks.forEach((key, val) {
-            if (val is Map) {
-              final status = val['status']?.toString() ?? 'available';
-              if (status != 'done') {
-                activeTasksCount++;
-              }
-              if (status == 'review') {
-                reviewTasksCount++;
-              }
-            }
-          });
         }
 
         return Scaffold(
@@ -606,19 +810,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16.0, 8.0, 16.0, 24.0),
               children: [
-                ChildDeviceStatsCard(
-                  isOnline: hasCoords,
-                  lastResponseText: _formatTimestamp(timestamp),
-                  batteryLevel: batteryLevel,
-                  isCharging: isCharging,
-                  onForceRefresh: () async {
-                    await _childRef.child('commands').update({
-                      'forceLocationAt': ServerValue.timestamp,
-                    });
-                  },
-                  childId: widget.childId,
-                  childName: currentChildName,
-                ),
+                _buildStatsCard(childData),
                 const SizedBox(height: 10),
                 ChildLocationFolderCard(
                   childId: widget.childId,
@@ -653,45 +845,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                ChildGoalCard(
-                  goalTitle: goalTitle,
-                  goalStatus: goalStatus,
-                  currentPoints: currentPoints,
-                  targetPoints: targetPoints,
-                  activeTasksCount: activeTasksCount,
-                  pendingActionsCount: reviewTasksCount + pendingRequestsCount,
-                  onApproveGoal: () => _goalActions.approveGoalDirectly(
-                    context: context,
-                    currentChildName: currentChildName,
-                    goalTitle: goalTitle,
-                    targetPoints: targetPoints,
-                  ),
-                  onEditGoal: () => _goalActions.showEditGoalDialog(
-                    context: context,
-                    currentChildName: currentChildName,
-                    currentTitle: goalTitle,
-                    currentTarget: targetPoints,
-                    currentPoints: currentPoints,
-                    isPendingApproval: goalStatus == 'pending',
-                  ),
-                  onRejectGoal: () => _goalActions.rejectGoal(
-                    context: context,
-                    currentChildName: currentChildName,
-                    goalTitle: goalTitle,
-                    targetPoints: targetPoints,
-                  ),
-                  onFinishGoalEarly: () => _goalActions.completeGoalEarly(
-                    context: context,
-                    currentChildName: currentChildName,
-                    goalTitle: goalTitle,
-                    currentPoints: currentPoints,
-                    targetPoints: targetPoints,
-                  ),
-                  onOpenTasksPressed: () =>
-                      _openTasksManagementScreen(currentChildName),
-                  onOpenHistoryPressed: () =>
-                      _openTasksHistoryScreen(currentChildName),
-                ),
+                _buildGoalCard(childData, currentChildName),
               ],
             ),
           ),
