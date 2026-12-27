@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../../features/widgets/family_calendar_widget.dart';
+
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -312,11 +314,12 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
     final now = DateTime.now();
     final initial =
         _parseBirthDate(_birthDate) ?? DateTime(now.year - 30, 1, 1);
-    final picked = await showDatePicker(
+    final picked = await FamilyCalendarWidget.showPickerDialog(
       context: context,
       initialDate: initial,
       firstDate: DateTime(1940),
       lastDate: DateTime(now.year - 14),
+      title: 'Дата рождения',
     );
     if (picked == null || !mounted) return;
     final dd = picked.day.toString().padLeft(2, '0');

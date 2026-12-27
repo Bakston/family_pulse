@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../../features/widgets/family_calendar_widget.dart';
+
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,10 +15,7 @@ import '../../features/widgets/soft_surface.dart';
 class ChildProfileEditScreen extends StatefulWidget {
   final String childId;
 
-  const ChildProfileEditScreen({
-    super.key,
-    required this.childId,
-  });
+  const ChildProfileEditScreen({super.key, required this.childId});
 
   @override
   State<ChildProfileEditScreen> createState() => _ChildProfileEditScreenState();
@@ -74,7 +73,8 @@ class _ChildProfileEditScreenState extends State<ChildProfileEditScreen> {
         }
 
         final rawRole = data['familyRole']?.toString() ?? 'Сын';
-        final hasPin = data.containsKey('pin') &&
+        final hasPin =
+            data.containsKey('pin') &&
             data['pin'] != null &&
             data['pin'].toString().isNotEmpty;
 
@@ -146,9 +146,8 @@ class _ChildProfileEditScreenState extends State<ChildProfileEditScreen> {
         st,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Ошибка сохранения: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Ошибка сохранения: $e')));
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -253,9 +252,9 @@ class _ChildProfileEditScreenState extends State<ChildProfileEditScreen> {
           .remove();
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Профиль ребёнка удалён')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Профиль ребёнка удалён')));
       Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (e, st) {
       AppLogService.error(
@@ -265,9 +264,8 @@ class _ChildProfileEditScreenState extends State<ChildProfileEditScreen> {
       );
       if (!mounted) return;
       setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Ошибка при удалении: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Ошибка при удалении: $e')));
     }
   }
 
@@ -275,11 +273,12 @@ class _ChildProfileEditScreenState extends State<ChildProfileEditScreen> {
     final now = DateTime.now();
     final initial =
         _parseBirthDate(_birthDate) ?? DateTime(now.year - 10, 1, 1);
-    final picked = await showDatePicker(
+    final picked = await FamilyCalendarWidget.showPickerDialog(
       context: context,
       initialDate: initial,
       firstDate: DateTime(2000),
       lastDate: now,
+      title: 'Дата рождения ребёнка',
     );
     if (picked == null || !mounted) return;
     final dd = picked.day.toString().padLeft(2, '0');
@@ -411,8 +410,9 @@ class _ChildProfileEditScreenState extends State<ChildProfileEditScreen> {
     final soft = AppTheme.softOf(context, role: 'child', gender: gender);
     final avatarBytes = _decodeAvatarBytes(_avatarHash);
     final displayName = _name.trim().isEmpty ? 'Ребёнок' : _name.trim();
-    final displayBirthDate =
-        _birthDate.trim().isEmpty ? 'Не указана' : _birthDate.trim();
+    final displayBirthDate = _birthDate.trim().isEmpty
+        ? 'Не указана'
+        : _birthDate.trim();
 
     return Scaffold(
       backgroundColor: soft.background,
@@ -459,7 +459,8 @@ class _ChildProfileEditScreenState extends State<ChildProfileEditScreen> {
                               initialValue: _name,
                               onApply: (v) => setState(() => _name = v),
                             ),
-                            onRoleChanged: (role) => setState(() => _role = role),
+                            onRoleChanged: (role) =>
+                                setState(() => _role = role),
                             onBirthDateTap: _pickBirthDate,
                             onLoginTap: () => _editTextDialog(
                               title: 'Логин',
@@ -515,8 +516,9 @@ class _ChildProfileEditScreenState extends State<ChildProfileEditScreen> {
                             radius: 18,
                             role: 'child',
                             gender: gender,
-                            onPressed:
-                                _isSaving ? null : () => Navigator.pop(context),
+                            onPressed: _isSaving
+                                ? null
+                                : () => Navigator.pop(context),
                             child: const Center(child: Text('Закрыть')),
                           ),
                         ],
