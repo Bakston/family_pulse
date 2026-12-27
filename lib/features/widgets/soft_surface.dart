@@ -196,11 +196,15 @@ class _SoftButtonState extends State<SoftButton> {
                 ? null
                 : soft.outsetShadows(blur: 10, offset: 4, strength: 0.9),
           ),
-          child: DefaultTextStyle.merge(
-            style: TextStyle(color: fg, fontWeight: FontWeight.w600),
-            child: IconTheme.merge(
-              data: IconThemeData(color: fg, size: 18),
-              child: widget.child,
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: DefaultTextStyle.merge(
+              style: TextStyle(color: fg, fontWeight: FontWeight.w600),
+              child: IconTheme.merge(
+                data: IconThemeData(color: fg, size: 18),
+                child: widget.child,
+              ),
             ),
           ),
         ),
