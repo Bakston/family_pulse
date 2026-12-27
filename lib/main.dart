@@ -127,7 +127,11 @@ class FamilyPulseApp extends StatefulWidget {
 
 class _FamilyPulseAppState extends State<FamilyPulseApp>
     with WidgetsBindingObserver {
-  bool _wasUnlockedBeforePause = false;
+  /// Сколько приложение может быть свёрнуто без повторного ввода ПИН-кода.
+  static const Duration _lockDelay = Duration(minutes: 2);
+
+  /// Время сворачивания разблокированной панели родителя.
+  DateTime? _pausedAt;
 
   @override
   void initState() {
@@ -151,12 +155,17 @@ class _FamilyPulseAppState extends State<FamilyPulseApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
       if (ParentSecurityService.isSessionUnlocked) {
-        _wasUnlockedBeforePause = true;
-        ParentSecurityService.isSessionUnlocked = false;
+        _pausedAt ??= DateTime.now();
       }
     } else if (state == AppLifecycleState.resumed) {
-      if (_wasUnlockedBeforePause) {
-        _wasUnlockedBeforePause = false;
+      final pausedAt = _pausedAt;
+      _pausedAt = null;
+      if (pausedAt == null) return;
+
+      final away = DateTime.now().difference(pausedAt);
+      // Отрицательное значение означает, что часы перевели назад.
+      if (away.isNegative || away >= _lockDelay) {
+        ParentSecurityService.isSessionUnlocked = false;
         navigatorKey.currentState?.pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => const InitialSessionWrapper()),
           (route) => false,
