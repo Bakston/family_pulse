@@ -6,6 +6,7 @@ import '../../core/app_theme.dart';
 import '../../core/models/child_companion.dart';
 import '../../core/services/companion_service.dart';
 import '../../core/services/daily_tasks_service.dart';
+import '../../core/services/exchange_service.dart';
 import '../../features/widgets/child_device_stats_card.dart';
 import '../../features/widgets/child_goal_actions.dart';
 import '../../features/widgets/child_goal_card.dart';
@@ -122,6 +123,8 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
     required Map<dynamic, dynamic> rawExchangeRequests,
   }) async {
     bool enabled = exchangeEnabled;
+    bool busy = false;
+    final stars = currentStars;
     final rateController = TextEditingController(text: sparksPerStar.toString());
 
     final pendingEntries = <MapEntry<String, Map<dynamic, dynamic>>>[];
@@ -145,6 +148,52 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
           builder: (context, setSheetState) {
             final parsedRate = int.tryParse(rateController.text.trim()) ?? 0;
             final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+            Future<void> resolve(
+              MapEntry<String, Map<dynamic, dynamic>> entry,
+              bool approve,
+            ) async {
+              final messenger = ScaffoldMessenger.of(this.context);
+              final navigator = Navigator.of(sheetContext);
+              final requested = int.tryParse(
+                    entry.value['starsRequested']?.toString() ?? '0',
+                  ) ??
+                  0;
+              final expected = int.tryParse(
+                    entry.value['sparksExpected']?.toString() ?? '0',
+                  ) ??
+                  0;
+              // Курс берётся из запроса: ребёнок соглашался именно на него.
+              final rate = int.tryParse(
+                    entry.value['sparksPerStar']?.toString() ?? '',
+                  ) ??
+                  sparksPerStar;
+
+              setSheetState(() => busy = true);
+              String message;
+              try {
+                if (approve) {
+                  final error = await ExchangeService.approve(
+                    widget.childId,
+                    entry.key,
+                    stars: requested,
+                    expectedSparks: expected,
+                    sparksPerStar: rate > 0 ? rate : 1,
+                  );
+                  message = error ?? 'Обмен выполнен';
+                } else {
+                  final done = await ExchangeService.reject(
+                    widget.childId,
+                    entry.key,
+                  );
+                  message = done ? 'Запрос отклонён' : 'Запрос уже обработан';
+                }
+              } catch (e) {
+                message = 'Не получилось: $e';
+              }
+              if (navigator.mounted && sheetContext.mounted) navigator.pop();
+              messenger.showSnackBar(SnackBar(content: Text(message)));
+            }
 
             return SafeArea(
               child: Padding(
@@ -175,7 +224,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Баланс ребёнка: $currentStars ★',
+                        'Баланс ребёнка: $stars ★',
                         style: const TextStyle(
                           fontFamily: AppTheme.fontFamily,
                           fontSize: 13,
@@ -203,7 +252,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                         keyboardType: TextInputType.number,
                         onChanged: (_) => setSheetState(() {}),
                         decoration: InputDecoration(
-                          labelText: 'Сколько % Искр начислять за 1 Звезду',
+                          labelText: 'Сколько искр давать за 1 звезду',
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -211,7 +260,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Пример: 10 ★ → +${parsedRate > 0 ? parsedRate * 10 : 0}% Искр',
+                        'Пример: 10 ★ → ${ExchangeService.sparks(parsedRate > 0 ? parsedRate * 10 : 0)}',
                         style: const TextStyle(
                           fontFamily: AppTheme.fontFamily,
                           fontWeight: FontWeight.w600,
@@ -231,15 +280,24 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                             );
                             return;
                           }
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Заглушка курса: обмен ${enabled ? 'вкл' : 'выкл'}, 1 ★ = $rate% Искр',
-                              ),
-                            ),
-                          );
+                          final messenger = ScaffoldMessenger.of(this.context);
+                          final navigator = Navigator.of(sheetContext);
+                          ExchangeService.saveSettings(
+                            widget.childId,
+                            sparksPerStar: rate,
+                            enabled: enabled,
+                          ).then((_) {
+                            navigator.pop();
+                            messenger.showSnackBar(
+                              const SnackBar(content: Text('Курс сохранён')),
+                            );
+                          }).catchError((Object e) {
+                            messenger.showSnackBar(
+                              SnackBar(content: Text('Не сохранено: $e')),
+                            );
+                          });
                         },
-                        child: const Text('Сохранить курс (заглушка)'),
+                        child: const Text('Сохранить курс'),
                       ),
                       const SizedBox(height: 16),
                       const Text(
@@ -258,9 +316,8 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                         )
                       else
                         ...pendingEntries.map((entry) {
-                          final reqId = entry.key;
                           final data = entry.value;
-                          final stars = int.tryParse(
+                          final requested = int.tryParse(
                                 data['starsRequested']?.toString() ?? '0',
                               ) ??
                               0;
@@ -280,7 +337,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Запрос: $stars ★ → +$sparks% Искр',
+                                    'Запрос: $requested ★ → ${ExchangeService.sparks(sparks)}',
                                     style: const TextStyle(
                                       fontFamily: AppTheme.fontFamily,
                                       fontWeight: FontWeight.bold,
@@ -292,32 +349,18 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                                     children: [
                                       Expanded(
                                         child: OutlinedButton(
-                                          onPressed: () {
-                                            ScaffoldMessenger.of(context)
-                                                .showSnackBar(
-                                              SnackBar(
-                                                content: Text(
-                                                  'Заглушка отклонения запроса $reqId',
-                                                ),
-                                              ),
-                                            );
-                                          },
+                                          onPressed: busy
+                                              ? null
+                                              : () => resolve(entry, false),
                                           child: const Text('Отклонить'),
                                         ),
                                       ),
                                       const SizedBox(width: 10),
                                       Expanded(
                                         child: FilledButton(
-                                          onPressed: () {
-                                            ScaffoldMessenger.of(context)
-                                                .showSnackBar(
-                                              SnackBar(
-                                                content: Text(
-                                                  'Заглушка одобрения ($reqId): списать $stars ★ и выдать +$sparks% Искр',
-                                                ),
-                                              ),
-                                            );
-                                          },
+                                          onPressed: busy
+                                              ? null
+                                              : () => resolve(entry, true),
                                           child: const Text('Одобрить'),
                                         ),
                                       ),

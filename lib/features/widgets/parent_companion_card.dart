@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/services/exchange_service.dart';
 import '../../core/app_theme.dart';
 import '../../core/models/child_companion.dart';
 import 'folder_card_shell.dart';
@@ -323,7 +324,7 @@ class ParentCompanionCard extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'Курс обмена: 1 ★ = $sparksPerStar искр',
+          'Курс обмена: 1 ★ = ${ExchangeService.sparks(sparksPerStar)}',
           textAlign: TextAlign.center,
           style: const TextStyle(
             fontFamily: AppTheme.fontFamily,

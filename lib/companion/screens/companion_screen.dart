@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/app_theme.dart';
 import '../../core/models/child_companion.dart';
 import '../../core/models/companion_dialogue.dart';
+import '../../core/services/exchange_service.dart';
 import '../../core/services/companion_service.dart';
 import '../../core/services/companion_sound_service.dart';
 import '../../features/widgets/companion_home_widget.dart';
@@ -307,10 +308,19 @@ class _CompanionScreenState extends State<CompanionScreen> {
   }) async {
     if (_isBusy) return;
 
+    final enabledSnap = await FirebaseDatabase.instance
+        .ref('children/${widget.childId}/companionExchange/enabled')
+        .get();
+    if (!mounted) return;
+    if (enabledSnap.value == false) {
+      _notifyBlocked('Родитель пока отключил обмен.');
+      return;
+    }
+
     final roomInTank = ChildCompanion.maxEnergy - companion.energy;
     if (roomInTank <= 0) {
       _notifyBlocked(
-        'Запас Искр уже полон (${ChildCompanion.maxEnergy}%). Сначала потратьте Искры на уход.',
+        'Запас Искр уже полон (${ChildCompanion.maxEnergy}). Сначала потратьте Искры на уход.',
       );
       return;
     }
@@ -377,7 +387,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
                 );
                 setSheetState(() {
                   validationError =
-                      'Слишком много для шкалы Искр (свободно: $roomInTank%, макс.: $maxStarsByTank ★)';
+                      'Слишком много для шкалы Искр (свободно: $roomInTank, макс.: $maxStarsByTank ★)';
                 });
                 return;
               }
@@ -433,7 +443,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Твои Звёзды: $currentStars ★ • Искры компаньона: ${companion.energy}/${ChildCompanion.maxEnergy}%',
+                            'Твои Звёзды: $currentStars ★ • Искры компаньона: ${companion.energy}/${ChildCompanion.maxEnergy}',
                             style: const TextStyle(
                               fontFamily: AppTheme.fontFamily,
                               fontSize: 13,
@@ -442,7 +452,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Текущий курс: 1 ★ = $sparksPerStar% Искр',
+                            'Текущий курс: 1 ★ = ${ExchangeService.sparks(sparksPerStar)}',
                             style: const TextStyle(
                               fontFamily: AppTheme.fontFamily,
                               fontSize: 12,
@@ -459,7 +469,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
                         labelText: 'Сколько Звёзд запросить к обмену',
                         errorText: validationError,
                         helperText: parsed > 0
-                            ? 'Примерно получишь: +$previewSparks% Искр после подтверждения'
+                            ? 'После подтверждения получишь: ${ExchangeService.sparks(previewSparks)}'
                             : null,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
@@ -510,7 +520,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
                       icon: const Icon(Icons.send_rounded),
                       label: Text(
                         parsed > 0
-                            ? 'Отправить запрос ($parsed ★ → +$previewSparks% Искр)'
+                            ? 'Отправить запрос ($parsed ★ → ${ExchangeService.sparks(previewSparks)})'
                             : 'Отправить запрос родителю',
                         style: const TextStyle(
                           fontFamily: AppTheme.fontFamily,
@@ -560,7 +570,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Запрос отправлен родителю: $starsToRequest ★ → +$expectedSparks% Искр',
+            'Запрос отправлен родителю: $starsToRequest ★ → ${ExchangeService.sparks(expectedSparks)}',
           ),
         ),
       );
@@ -660,7 +670,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
                         ),
                       ),
                       subtitle: Text(
-                        'Искры: ${companion.energy}% • Звёзды: $currentStars ★ (курс: 1 ★ = $sparksPerStar% Искр)',
+                        'Искры: ${companion.energy} • Звёзды: $currentStars ★ (курс: 1 ★ = ${ExchangeService.sparks(sparksPerStar)})',
                       ),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () {
