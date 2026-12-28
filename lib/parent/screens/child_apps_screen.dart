@@ -10,11 +10,15 @@ class ChildAppsScreen extends StatefulWidget {
   final String childName;
   final String? initialPackageName;
 
+  /// Показывать только фильтр сайтов (плитка «Интернет»).
+  final bool webFilterOnly;
+
   const ChildAppsScreen({
     super.key,
     required this.childId,
     required this.childName,
     this.initialPackageName,
+    this.webFilterOnly = false,
   });
 
   @override
@@ -25,6 +29,14 @@ class _ChildAppsScreenState extends State<ChildAppsScreen> {
   static const List<String> _dayLabels = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
   bool _initialAppOpened = false;
+
+  final TextEditingController _domainController = TextEditingController();
+
+  @override
+  void dispose() {
+    _domainController.dispose();
+    super.dispose();
+  }
 
   DatabaseReference get _childRef =>
       FirebaseDatabase.instance.ref('children/${widget.childId}');
@@ -121,17 +133,9 @@ class _ChildAppsScreenState extends State<ChildAppsScreen> {
     }
   }
 
-  /// Шторка настройки фильтрации контента в интернете (DNS-VPN)
-  void _showWebFilterSheet() {
-    final domainController = TextEditingController();
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => StreamBuilder<DatabaseEvent>(
+  /// Настройка фильтрации сайтов (DNS-VPN)
+  Widget _buildWebFilter() {
+    return StreamBuilder<DatabaseEvent>(
         stream: _childRef.child('webFilter').onValue,
         builder: (modalContext, snapshot) {
           final filterMap =
@@ -152,33 +156,12 @@ class _ChildAppsScreenState extends State<ChildAppsScreen> {
               WebFilterService.extractDomains(filterMap[activeListKey]);
 
           return Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              20,
-              20,
-              MediaQuery.of(modalContext).viewInsets.bottom + 24,
-            ),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Icon(Icons.vpn_lock_rounded, color: Colors.teal.shade700),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Text(
-                          'Фильтрация интернета',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text(
@@ -265,7 +248,7 @@ class _ChildAppsScreenState extends State<ChildAppsScreen> {
                       children: [
                         Expanded(
                           child: TextField(
-                            controller: domainController,
+                            controller: _domainController,
                             keyboardType: TextInputType.url,
                             decoration: InputDecoration(
                               hintText: mode == 'whitelist'
@@ -292,14 +275,14 @@ class _ChildAppsScreenState extends State<ChildAppsScreen> {
                             ),
                           ),
                           onPressed: () async {
-                            final text = domainController.text.trim();
+                            final text = _domainController.text.trim();
                             if (text.isEmpty) return;
                             await WebFilterService.addDomain(
                               childId: widget.childId,
                               listType: activeListKey,
                               rawDomain: text,
                             );
-                            domainController.clear();
+                            _domainController.clear();
                           },
                           child: const Text('Добавить'),
                         ),
@@ -347,8 +330,7 @@ class _ChildAppsScreenState extends State<ChildAppsScreen> {
             ),
           );
         },
-      ),
-    ).whenComplete(domainController.dispose);
+      );
   }
 
   /// Диалог создания новой категории
@@ -1287,6 +1269,13 @@ class _ChildAppsScreenState extends State<ChildAppsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.webFilterOnly) {
+      return Scaffold(
+        appBar: AppBar(title: Text('Интернет: ${widget.childName}')),
+        body: _buildWebFilter(),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: Text('Приложения: ${widget.childName}'),
@@ -1314,16 +1303,6 @@ class _ChildAppsScreenState extends State<ChildAppsScreen> {
           final childData = Map<dynamic, dynamic>.from(
             snapshot.data!.snapshot.value as Map,
           );
-
-          final webFilterMap = childData['webFilter'] is Map
-              ? Map<dynamic, dynamic>.from(childData['webFilter'] as Map)
-              : <dynamic, dynamic>{};
-          final bool isWebFilterEnabled = webFilterMap['enabled'] != false;
-          final String webFilterMode =
-              webFilterMap['mode']?.toString() == 'whitelist'
-                  ? 'whitelist'
-                  : 'blacklist';
-          final bool blockAdult = webFilterMap['blockAdult'] != false;
 
           if (childData['installedApps'] is! Map) {
             return const Center(
@@ -1410,54 +1389,6 @@ class _ChildAppsScreenState extends State<ChildAppsScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             children: [
-              // КАРТОЧКА ФИЛЬТРАЦИИ ИНТЕРНЕТ-КОНТЕНТА
-              Card(
-                margin: const EdgeInsets.only(bottom: 14),
-                color: isWebFilterEnabled
-                    ? Colors.teal.shade50
-                    : Colors.grey.shade100,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(
-                    color: isWebFilterEnabled
-                        ? Colors.teal.shade300
-                        : Colors.grey.shade300,
-                  ),
-                ),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 6,
-                  ),
-                  leading: Icon(
-                    Icons.vpn_lock_rounded,
-                    color: isWebFilterEnabled
-                        ? Colors.teal.shade700
-                        : Colors.grey,
-                    size: 30,
-                  ),
-                  title: const Text(
-                    'Фильтрация интернета',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  subtitle: Text(
-                    !isWebFilterEnabled
-                        ? 'Фильтр отключён'
-                        : webFilterMode == 'whitelist'
-                            ? 'Режим: только разрешённые сайты'
-                            : (blockAdult
-                                ? 'Блокировка 18+, SafeSearch и чёрный список'
-                                : 'Активен чёрный список сайтов'),
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  trailing: const Icon(Icons.tune_rounded),
-                  onTap: _showWebFilterSheet,
-                ),
-              ),
-
               ...allCategories.map((cat) {
                 final catId = cat['id'].toString();
                 final catTitle = cat['title'].toString();

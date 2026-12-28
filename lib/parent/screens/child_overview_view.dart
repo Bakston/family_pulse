@@ -41,7 +41,7 @@ class ChildOverviewView extends StatefulWidget {
     required this.updatedText,
     required this.geofences,
     required this.onEditProfile,
-    required this.onTelemetryTap,
+    required this.onRefreshLocation,
     required this.buildTiles,
   });
 
@@ -57,10 +57,9 @@ class ChildOverviewView extends StatefulWidget {
   final String updatedText;
   final List<GeofencePoint> geofences;
   final VoidCallback onEditProfile;
-  final VoidCallback onTelemetryTap;
+  final Future<void> Function() onRefreshLocation;
 
-  /// Получает действие «открыть важные места» на карте.
-  final List<ChildOverviewTile> Function(VoidCallback openPlaces) buildTiles;
+  final List<ChildOverviewTile> Function() buildTiles;
 
   @override
   State<ChildOverviewView> createState() => _ChildOverviewViewState();
@@ -88,6 +87,21 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
     return 'Улица';
   }
 
+  Future<void> _refreshLocation() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await widget.onRefreshLocation();
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Запрос на обновление отправлен')),
+      );
+    } catch (e, st) {
+      AppLogService.error('FORCE_LOCATION', e, st);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Не удалось отправить запрос')),
+      );
+    }
+  }
+
   void _openPlaces() {
     final map = _mapKey.currentState;
     if (map == null) {
@@ -102,7 +116,7 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
   @override
   Widget build(BuildContext context) {
     final soft = AppTheme.softOf(context);
-    final tiles = widget.buildTiles(_openPlaces);
+    final tiles = widget.buildTiles();
 
     return Scaffold(
       backgroundColor: soft.background,
@@ -123,12 +137,10 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Expanded(child: _buildTile(soft, tiles[i])),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: i + 1 < tiles.length
-                                  ? _buildTile(soft, tiles[i + 1])
-                                  : const SizedBox.shrink(),
-                            ),
+                            if (i + 1 < tiles.length) ...[
+                              const SizedBox(width: 12),
+                              Expanded(child: _buildTile(soft, tiles[i + 1])),
+                            ],
                           ],
                         ),
                       ),
@@ -159,41 +171,58 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
           left: 16,
           right: 16,
           top: MediaQuery.of(context).padding.top + 8,
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              _roundButton(
-                soft,
-                icon: Icons.arrow_back_rounded,
-                tooltip: 'Назад',
-                onTap: () => Navigator.pop(context),
+              Row(
+                children: [
+                  _roundButton(
+                    soft,
+                    icon: Icons.arrow_back_rounded,
+                    tooltip: 'Назад',
+                    onTap: () => Navigator.pop(context),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: _buildNameChip(soft)),
+                ],
               ),
-              const SizedBox(width: 8),
-              Expanded(child: _buildNameChip(soft)),
-              const SizedBox(width: 8),
-              _roundButton(
-                soft,
-                icon: Icons.history_rounded,
-                tooltip: 'История',
-                onTap: _hasCoords
-                    ? () => _mapKey.currentState?.openHistorySheet(
-                          hasCoords: true,
-                          targetPos: _position,
-                          activeZone: _zoneTitle,
-                        )
-                    : null,
-              ),
-              const SizedBox(width: 8),
-              _roundButton(
-                soft,
-                icon: Icons.directions_rounded,
-                tooltip: 'Маршрут',
-                onTap: _hasCoords
-                    ? () => _mapKey.currentState?.openRouteSheet(
-                          hasCoords: true,
-                          targetPos: _position,
-                          activeZone: _zoneTitle,
-                        )
-                    : null,
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  _roundButton(
+                    soft,
+                    icon: Icons.history_rounded,
+                    tooltip: 'История',
+                    onTap: _hasCoords
+                        ? () => _mapKey.currentState?.openHistorySheet(
+                              hasCoords: true,
+                              targetPos: _position,
+                              activeZone: _zoneTitle,
+                            )
+                        : null,
+                  ),
+                  const SizedBox(width: 8),
+                  _roundButton(
+                    soft,
+                    icon: Icons.directions_rounded,
+                    tooltip: 'Маршрут',
+                    onTap: _hasCoords
+                        ? () => _mapKey.currentState?.openRouteSheet(
+                              hasCoords: true,
+                              targetPos: _position,
+                              activeZone: _zoneTitle,
+                            )
+                        : null,
+                  ),
+                  const SizedBox(width: 8),
+                  _roundButton(
+                    soft,
+                    icon: Icons.place_rounded,
+                    tooltip: 'Места',
+                    onTap: _hasCoords ? _openPlaces : null,
+                  ),
+                ],
               ),
             ],
           ),
@@ -205,6 +234,13 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
+              _roundButton(
+                soft,
+                icon: Icons.refresh_rounded,
+                tooltip: 'Обновить местоположение',
+                onTap: _refreshLocation,
+              ),
+              const SizedBox(height: 8),
               if (_hasCoords) ...[
                 _roundButton(
                   soft,
@@ -350,7 +386,9 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
                       ),
                     ),
                     Text(
-                      _zoneTitle,
+                      _hasCoords
+                          ? '$_zoneTitle (${widget.updatedText})'
+                          : _zoneTitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -397,10 +435,7 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
       color: soft.surface,
       elevation: 2,
       borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: widget.onTelemetryTap,
-        child: Padding(
+      child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
           child: Row(
             children: [
@@ -415,10 +450,8 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
                     : '—',
                 'Точность',
               ),
-              item(widget.updatedText, 'Обновлено'),
             ],
           ),
-        ),
       ),
     );
   }

@@ -704,8 +704,9 @@ class _ChildScreenTimeCardState extends State<ChildScreenTimeCard> {
             foregroundColor: _textPrimary,
           ),
         ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
+        if (!widget.flat) const SizedBox(height: 8),
+        if (!widget.flat)
+          OutlinedButton.icon(
           onPressed: widget.onConfigurePressed,
           icon: const Icon(Icons.phonelink_lock_rounded, size: 18),
           label: const Text('Настроить экранное время'),

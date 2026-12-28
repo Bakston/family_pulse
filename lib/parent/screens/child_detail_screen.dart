@@ -680,11 +680,10 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
             updatedText: _formatTimestamp(timestamp),
             geofences: geofencesList,
             onEditProfile: _openProfileEditScreen,
-            onTelemetryTap: () => _openLiveSheet(
-              childData,
-              (data) => _buildStatsCard(data, expanded: true),
-            ),
-            buildTiles: (openPlaces) {
+            onRefreshLocation: () => _childRef.child('commands').update({
+              'forceLocationAt': ServerValue.timestamp,
+            }),
+            buildTiles: () {
               final todayMinutes = AppControlService.calculateCategoryMinutes(
                     childData,
                   )['total'] ??
@@ -710,14 +709,23 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                 ChildOverviewTile(
                   icon: Icons.apps_rounded,
                   title: 'Приложения',
-                  subtitle: 'Лимиты и запреты',
+                  subtitle: 'Лимиты и расписание',
                   onTap: () => _openAppsScreen(currentChildName),
                 ),
                 ChildOverviewTile(
                   icon: Icons.language_rounded,
                   title: 'Интернет',
                   subtitle: 'Фильтр сайтов',
-                  onTap: () => _openAppsScreen(currentChildName),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ChildAppsScreen(
+                        childId: widget.childId,
+                        childName: currentChildName,
+                        webFilterOnly: true,
+                      ),
+                    ),
+                  ),
                 ),
                 ChildOverviewTile(
                   icon: Icons.star_rounded,
@@ -749,14 +757,6 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                     exchangeEnabled: exchangeEnabled,
                     rawExchangeRequests: rawExchangeRequests,
                   ),
-                ),
-                ChildOverviewTile(
-                  icon: Icons.place_rounded,
-                  title: 'Места',
-                  subtitle: geofencesList.isEmpty
-                      ? 'Дом, школа, кружок'
-                      : 'Сохранено: ${geofencesList.length}',
-                  onTap: openPlaces,
                 ),
               ];
             },
