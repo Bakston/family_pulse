@@ -8,6 +8,9 @@ class ChildScreenTimeCard extends StatefulWidget {
   final Map<dynamic, dynamic> childData;
   final VoidCallback onConfigurePressed;
   final bool initiallyExpanded;
+
+  /// Простая панель без «папки» — для нижнего листа.
+  final bool flat;
   final bool initiallyLocked;
   final ValueChanged<bool>? onLockChanged;
   final GlobalKey<FolderCardShellState>? shellKey;
@@ -18,6 +21,7 @@ class ChildScreenTimeCard extends StatefulWidget {
     required this.childData,
     required this.onConfigurePressed,
     this.initiallyExpanded = false,
+    this.flat = false,
     this.initiallyLocked = false,
     this.onLockChanged,
     this.shellKey,
@@ -593,6 +597,94 @@ class _ChildScreenTimeCardState extends State<ChildScreenTimeCard> {
     );
   }
 
+  Widget _buildFlat(
+    BuildContext context,
+    String totalLabel,
+    List<dynamic> categories,
+    Map<String, int> catStats,
+    int totalMins,
+  ) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Экранное время сегодня',
+          style: Theme.of(context)
+              .textTheme
+              .titleLarge
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF6F5F0),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                totalLabel,
+                style: const TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w700,
+                  color: _textPrimary,
+                ),
+              ),
+              for (var i = 0; i < categories.length; i++) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        categories[i]['title'].toString(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: _textPrimary,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      _formatDurationRu(
+                        catStats[categories[i]['id'].toString()] ?? 0,
+                      ),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Colors.black54,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: totalMins > 0
+                        ? ((catStats[categories[i]['id'].toString()] ?? 0) /
+                                totalMins)
+                            .clamp(0.0, 1.0)
+                        : 0.0,
+                    minHeight: 8,
+                    backgroundColor: _buttonBorder,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      _paletteColors[i % _paletteColors.length],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        _buildNav(context, categories),
+      ],
+    );
+  }
+
   Widget _buildNav(BuildContext context, List<dynamic> categories) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -642,6 +734,10 @@ class _ChildScreenTimeCardState extends State<ChildScreenTimeCard> {
     };
     final totalMins = catStats['total'] ?? 0;
     final totalLabel = AppControlService.formatTotalDuration(totalMins);
+
+    if (widget.flat) {
+      return _buildFlat(context, totalLabel, categories, catStats, totalMins);
+    }
 
     return FolderCardShell(
       key: widget.shellKey,

@@ -18,6 +18,9 @@ class ChildGoalCard extends StatelessWidget {
   final VoidCallback onOpenHistoryPressed;
 
   final bool initiallyExpanded;
+
+  /// Простая панель без «папки» — для нижнего листа.
+  final bool flat;
   final bool initiallyLocked;
   final ValueChanged<bool>? onLockChanged;
   final GlobalKey<FolderCardShellState>? shellKey;
@@ -37,6 +40,7 @@ class ChildGoalCard extends StatelessWidget {
     required this.onOpenTasksPressed,
     required this.onOpenHistoryPressed,
     this.initiallyExpanded = false,
+    this.flat = false,
     this.initiallyLocked = false,
     this.onLockChanged,
     this.shellKey,
@@ -58,6 +62,37 @@ class ChildGoalCard extends StatelessWidget {
     final double progress = targetPoints > 0
         ? (currentPoints / targetPoints).clamp(0.0, 1.0)
         : 0.0;
+
+    if (flat) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Цели и задания',
+            style: Theme.of(context)
+                .textTheme
+                .titleLarge
+                ?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF6F5F0),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildBody(effectiveStatus, progress),
+                _buildNav(effectiveStatus),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
 
     return FolderCardShell(
       key: shellKey,
@@ -179,7 +214,7 @@ class ChildGoalCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            '$goalTitle — $targetPoints Б',
+            '$goalTitle — $targetPoints ★',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
@@ -216,7 +251,7 @@ class ChildGoalCard extends StatelessWidget {
                 ),
               ),
               Text(
-                '$currentPoints / $targetPoints Б (${(progress * 100).round()}%)',
+                '$currentPoints / $targetPoints ★ (${(progress * 100).round()}%)',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
@@ -284,7 +319,7 @@ class ChildGoalCard extends StatelessWidget {
                 ],
               ),
               Text(
-                '$currentPoints / $targetPoints Б',
+                '$currentPoints / $targetPoints ★',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
@@ -461,7 +496,7 @@ class ChildGoalCard extends StatelessWidget {
             Expanded(
               child: _GoalBottomChip(
                 icon: Icons.history_rounded,
-                label: 'История заданий',
+                label: 'История',
                 color: Colors.indigo.shade700,
                 onTap: onOpenHistoryPressed,
               ),

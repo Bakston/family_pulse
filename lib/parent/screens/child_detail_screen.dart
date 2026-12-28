@@ -507,7 +507,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
       targetPoints: goal.target,
       activeTasksCount: goal.activeTasks,
       pendingActionsCount: goal.pendingActions,
-      initiallyExpanded: expanded,
+      flat: expanded,
       onApproveGoal: () => _goalActions.approveGoalDirectly(
         context: context,
         currentChildName: currentChildName,
@@ -701,7 +701,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                     (data) => ChildScreenTimeCard(
                       childName: currentChildName,
                       childData: data,
-                      initiallyExpanded: true,
+                      flat: true,
                       onConfigurePressed: () =>
                           _openAppsScreen(currentChildName),
                     ),
