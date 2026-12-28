@@ -461,15 +461,10 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
             ? Center(child: CircularProgressIndicator(color: soft.accent))
             : Column(
                 children: [
-                  _TopProfileBar(
-                    title: 'Профиль',
-                    onDelete: _isSaving
-                        ? null
-                        : _confirmDeleteProfileWithPassword,
-                  ),
+                  const _TopProfileBar(title: 'Профиль'),
                   Expanded(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -480,7 +475,7 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
                             avatarBytes: avatarBytes,
                             onAvatarTap: _editAvatarDialog,
                           ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 10),
                           _SettingsPanel(
                             name: _name,
                             role: _role,
@@ -532,31 +527,53 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
                             onBiometricChanged: (v) =>
                                 setState(() => _isBioEnabled = v),
                           ),
-                          const SizedBox(height: 18),
-                          SoftButton(
-                            filled: true,
-                            radius: 18,
-                            onPressed: _isSaving ? null : _saveProfile,
-                            child: Center(
-                              child: _isSaving
-                                  ? SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.2,
-                                        color: soft.onAccent,
-                                      ),
-                                    )
-                                  : const Text('Сохранить изменения'),
-                            ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: SoftButton(
+                                  radius: 16,
+                                  onPressed: _isSaving
+                                      ? null
+                                      : () => Navigator.pop(context),
+                                  child: const Center(child: Text('Закрыть')),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: SoftButton(
+                                  filled: true,
+                                  radius: 16,
+                                  onPressed: _isSaving ? null : _saveProfile,
+                                  child: Center(
+                                    child: _isSaving
+                                        ? SizedBox(
+                                            width: 20,
+                                            height: 20,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2.2,
+                                              color: soft.onAccent,
+                                            ),
+                                          )
+                                        : const Text('Сохранить'),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 10),
-                          SoftButton(
-                            radius: 18,
+                          const SizedBox(height: 4),
+                          TextButton.icon(
                             onPressed: _isSaving
                                 ? null
-                                : () => Navigator.pop(context),
-                            child: const Center(child: Text('Закрыть')),
+                                : _confirmDeleteProfileWithPassword,
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Удалить профиль'),
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppTheme.errorColor,
+                            ),
                           ),
                         ],
                       ),
@@ -571,48 +588,21 @@ class _ParentProfileScreenState extends State<ParentProfileScreen> {
 
 class _TopProfileBar extends StatelessWidget {
   final String title;
-  final VoidCallback? onDelete;
 
-  const _TopProfileBar({required this.title, this.onDelete});
+  const _TopProfileBar({required this.title});
 
   @override
   Widget build(BuildContext context) {
     final soft = AppTheme.softOf(context);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-      child: SizedBox(
-        height: 58,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Text(
-              title,
-              style: TextStyle(
-                color: soft.textPrimary,
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            Align(
-              alignment: Alignment.bottomRight,
-              child: SoftSurface(
-                radius: 14,
-                padding: EdgeInsets.zero,
-                borderColor: AppTheme.errorColor.withValues(alpha: 0.45),
-                onTap: onDelete,
-                child: const SizedBox(
-                  width: 38,
-                  height: 38,
-                  child: Icon(
-                    Icons.delete_outline_rounded,
-                    color: AppTheme.errorColor,
-                    size: 20,
-                  ),
-                ),
-              ),
-            ),
-          ],
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Text(
+        title,
+        style: TextStyle(
+          color: soft.textPrimary,
+          fontSize: 20,
+          fontWeight: FontWeight.w800,
         ),
       ),
     );
@@ -639,8 +629,8 @@ class _IdentityPanel extends StatelessWidget {
     final soft = AppTheme.softOf(context);
 
     return SoftSurface(
-      radius: 24,
-      padding: const EdgeInsets.all(16),
+      radius: 20,
+      padding: const EdgeInsets.all(12),
       child: Row(
         children: [
           GestureDetector(
@@ -648,13 +638,13 @@ class _IdentityPanel extends StatelessWidget {
             child: Stack(
               children: [
                 SoftAvatarRing(
-                  size: 76,
+                  size: 60,
                   online: true,
                   child: avatarBytes != null
                       ? Image.memory(avatarBytes!, fit: BoxFit.cover)
                       : Icon(
                           Icons.person_rounded,
-                          size: 38,
+                          size: 30,
                           color: soft.accent,
                         ),
                 ),
@@ -662,15 +652,15 @@ class _IdentityPanel extends StatelessWidget {
                   right: 0,
                   top: 0,
                   child: Container(
-                    width: 24,
-                    height: 24,
+                    width: 20,
+                    height: 20,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: soft.accent,
                     ),
                     child: Icon(
                       Icons.edit_rounded,
-                      size: 13,
+                      size: 11,
                       color: soft.onAccent,
                     ),
                   ),
@@ -678,7 +668,7 @@ class _IdentityPanel extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -693,7 +683,7 @@ class _IdentityPanel extends StatelessWidget {
                     color: soft.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 2),
                 Row(
                   children: [
                     Icon(
@@ -712,7 +702,7 @@ class _IdentityPanel extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Row(
                   children: [
                     Icon(
@@ -792,8 +782,8 @@ class _SettingsPanel extends StatelessWidget {
         : (obscurePin ? '•' * pin.length : pin);
 
     return SoftSurface(
-      radius: 24,
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      radius: 20,
+      padding: const EdgeInsets.symmetric(vertical: 2),
       child: Column(
         children: [
           _SettingRow(
@@ -804,7 +794,7 @@ class _SettingsPanel extends StatelessWidget {
           ),
           _Divider(soft: soft),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             child: Row(
               children: [
                 Icon(Icons.wc_rounded, size: 20, color: soft.accent),
@@ -829,7 +819,7 @@ class _SettingsPanel extends StatelessWidget {
                         activeAccent: selected,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
-                          vertical: 6,
+                          vertical: 5,
                         ),
                         onTap: () => onRoleChanged(item),
                         child: Text(
@@ -870,6 +860,8 @@ class _SettingsPanel extends StatelessWidget {
             trailing: password.isEmpty
                 ? null
                 : IconButton(
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
                     icon: Icon(
                       obscurePassword
                           ? Icons.visibility_rounded
@@ -883,12 +875,14 @@ class _SettingsPanel extends StatelessWidget {
           _Divider(soft: soft),
           _SettingRow(
             icon: Icons.pin_rounded,
-            label: 'ПИН-код (4 цифры)',
+            label: 'ПИН-код',
             value: maskedPin,
             onTap: onPinTap,
             trailing: pin.isEmpty
                 ? null
                 : IconButton(
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
                     icon: Icon(
                       obscurePin
                           ? Icons.visibility_rounded
@@ -902,7 +896,7 @@ class _SettingsPanel extends StatelessWidget {
           if (showBiometricToggle) ...[
             _Divider(soft: soft),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Row(
                 children: [
                   Icon(Icons.fingerprint_rounded, size: 20, color: soft.accent),
@@ -917,10 +911,15 @@ class _SettingsPanel extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Switch.adaptive(
-                    value: biometricValue,
-                    activeTrackColor: soft.accent,
-                    onChanged: onBiometricChanged,
+                  SizedBox(
+                    height: 44,
+                    child: FittedBox(
+                      child: Switch.adaptive(
+                        value: biometricValue,
+                        activeTrackColor: soft.accent,
+                        onChanged: onBiometricChanged,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -954,41 +953,40 @@ class _SettingRow extends StatelessWidget {
     return InkWell(
       borderRadius: BorderRadius.circular(16),
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: soft.accent),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: soft.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12.5, color: soft.textSecondary),
-                  ),
-                ],
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 46),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: soft.accent),
+              const SizedBox(width: 12),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: soft.textPrimary,
+                ),
               ),
-            ),
-            if (trailing != null) ?trailing,
-            Icon(
-              Icons.chevron_right_rounded,
-              color: soft.textSecondary,
-              size: 20,
-            ),
-          ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  value,
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: soft.textSecondary),
+                ),
+              ),
+              ?trailing,
+              Icon(
+                Icons.chevron_right_rounded,
+                color: soft.textSecondary,
+                size: 20,
+              ),
+            ],
+          ),
         ),
       ),
     );
