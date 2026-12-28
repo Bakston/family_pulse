@@ -217,15 +217,15 @@ class FamilyMemberAddTile extends StatelessWidget {
         child: Row(
           children: [
             Container(
-              width: 48,
-              height: 48,
+              width: 40,
+              height: 40,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: soft.accent.withValues(alpha: 0.14),
               ),
-              child: Icon(icon, size: 24, color: soft.accent),
+              child: Icon(icon, size: 22, color: soft.accent),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -233,12 +233,13 @@ class FamilyMemberAddTile extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
                       color: soft.textPrimary,
+                      height: 1.15,
                     ),
                   ),
                   const SizedBox(height: 2),

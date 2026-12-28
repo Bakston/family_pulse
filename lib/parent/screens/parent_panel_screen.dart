@@ -891,7 +891,7 @@ class _ParentGridSection extends StatelessWidget {
           memberId: partnerUid,
           roleLabel: role,
           name: name,
-          statusColor: online ? AppTheme.successColor : Colors.redAccent,
+          statusColor: online ? AppTheme.successColor : Colors.grey,
           avatarBase64: avatar,
           fallbackIcon: Icons.person_rounded,
           onTap: () => onMemberTap(
@@ -934,7 +934,7 @@ class _ParentGridSection extends StatelessWidget {
           name: name,
           statusColor: !isLinked
               ? AppTheme.warningColor
-              : (isOnline ? AppTheme.successColor : Colors.redAccent),
+              : (isOnline ? AppTheme.successColor : Colors.grey),
           avatarBase64: avatar,
           fallbackIcon: isLinked
               ? Icons.child_care_rounded

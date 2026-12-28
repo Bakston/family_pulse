@@ -454,12 +454,10 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
 
   Widget _buildTile(SoftThemeExtension soft, ChildOverviewTile tile) {
     final iconColor = soft.isDark ? soft.accent : const Color(0xFF1F7A63);
-    final glow = tile.badge > 0 ? const Color(0xFFE08A2E) : soft.accent;
 
     return SoftSurface(
       onTap: tile.onTap,
       radius: 20,
-      borderColor: glow.withValues(alpha: 0.75),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           child: Align(
             alignment: Alignment.centerLeft,

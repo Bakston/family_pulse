@@ -230,7 +230,7 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
         : _days[_centeredIndex.clamp(0, _days.length - 1)];
 
     final placeholderText = widget.eventsPlaceholderText ??
-        'События на ${_formatShortDate(activeDate)} появятся позже';
+        'События на ${_formatShortDate(activeDate)}';
 
     return Column(
       mainAxisSize: MainAxisSize.min,
