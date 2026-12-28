@@ -6,6 +6,7 @@ import '../../core/app_theme.dart';
 import '../../core/services/app_log_service.dart';
 import '../../features/widgets/family_map_widget.dart';
 import '../../features/widgets/map_markers.dart';
+import '../../features/widgets/soft_surface.dart';
 import '../../features/widgets/user_avatar_widget.dart';
 
 /// Плитка настроек в нижней половине экрана ребёнка.
@@ -171,10 +172,10 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
           left: 16,
           right: 16,
           top: MediaQuery.of(context).padding.top + 8,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
+              Column(
                 children: [
                   _roundButton(
                     soft,
@@ -182,14 +183,7 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
                     tooltip: 'Назад',
                     onTap: () => Navigator.pop(context),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(child: _buildNameChip(soft)),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
+                  const SizedBox(height: 8),
                   _roundButton(
                     soft,
                     icon: Icons.history_rounded,
@@ -202,7 +196,7 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
                             )
                         : null,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(height: 8),
                   _roundButton(
                     soft,
                     icon: Icons.directions_rounded,
@@ -215,7 +209,7 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
                             )
                         : null,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(height: 8),
                   _roundButton(
                     soft,
                     icon: Icons.place_rounded,
@@ -224,6 +218,8 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
                   ),
                 ],
               ),
+              const SizedBox(width: 8),
+              Expanded(child: _buildNameChip(soft)),
             ],
           ),
         ),
@@ -457,14 +453,14 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
   }
 
   Widget _buildTile(SoftThemeExtension soft, ChildOverviewTile tile) {
-    return Material(
-      color: soft.surface,
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: tile.onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+    final iconColor = soft.isDark ? soft.accent : const Color(0xFF1F7A63);
+    final glow = tile.badge > 0 ? const Color(0xFFE08A2E) : soft.accent;
+
+    return SoftSurface(
+      onTap: tile.onTap,
+      radius: 20,
+      borderColor: glow.withValues(alpha: 0.75),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           child: Align(
             alignment: Alignment.centerLeft,
             child: FittedBox(
@@ -477,7 +473,7 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
                   Badge(
                     isLabelVisible: tile.badge > 0,
                     label: Text('${tile.badge}'),
-                    child: Icon(tile.icon, size: 26, color: soft.accent),
+                    child: Icon(tile.icon, size: 26, color: iconColor),
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -497,8 +493,6 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
               ),
             ),
           ),
-        ),
-      ),
     );
   }
 }

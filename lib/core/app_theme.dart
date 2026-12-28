@@ -184,12 +184,12 @@ class AppTheme {
   // ====================================================
   // ЭТАЛОННЫЙ МЯГКИЙ НЕОМОРФИЗМ (БАЗА + ГЕНДЕРНЫЕ АКЦЕНТЫ)
   // ====================================================
-  static const Color softLightBg = Color(0xFFEAE7DF);
-  static const Color softLightSurface = Color(0xFFF1EFE9);
-  static const Color softLightElevated = Color(0xFFF5F3EE);
-  static const Color softLightPanel = Color(0xFFE2DFD6);
-  static const Color softLightShadowLight = Color(0xFFFAF8F4);
-  static const Color softLightShadowDark = Color(0xFFC9C4B8);
+  static const Color softLightBg = Color(0xFFF3EBDD);
+  static const Color softLightSurface = Color(0xFFFBF5EA);
+  static const Color softLightElevated = Color(0xFFFFFAF1);
+  static const Color softLightPanel = Color(0xFFEBE0CD);
+  static const Color softLightShadowLight = Color(0xFFFFFDF8);
+  static const Color softLightShadowDark = Color(0xFFCDBB9C);
 
   static const Color softDarkBg = Color(0xFF171B22);
   static const Color softDarkSurface = Color(0xFF1E232C);
@@ -243,12 +243,12 @@ class AppTheme {
   static const Color parentGlassPanel = Color(0x99E8ECE9);
   static const Color parentPrimaryAccent = mintAccent;
   static const Color parentSecondaryAccent = Color(0xFF666D75);
-  static const Color parentTextPrimary = Color(0xFF25292E);
-  static const Color parentTextSecondary = Color(0xFF666D75);
+  static const Color parentTextPrimary = Color(0xFF3B2F26);
+  static const Color parentTextSecondary = Color(0xFF73614F);
 
   static const Color lightButtonFill = softLightElevated;
-  static const Color lightButtonBorder = Color(0xFFDCD9D0);
-  static const Color lightButtonText = Color(0xFF25292E);
+  static const Color lightButtonBorder = Color(0xFFE2D5C0);
+  static const Color lightButtonText = Color(0xFF3B2F26);
 
   // ====================================================
   // РОДИТЕЛЬСКАЯ ТЁМНАЯ (Soft Dark Mint)
@@ -325,7 +325,7 @@ class AppTheme {
       accent: accent,
       onAccent: onAccent,
       accentGlow: glow,
-      border: const Color(0x38C6C0B2),
+      border: const Color(0x38CDBB9C),
       textPrimary: parentTextPrimary,
       textSecondary: parentTextSecondary,
       shadowLight: softLightShadowLight,
