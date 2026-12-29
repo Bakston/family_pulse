@@ -94,22 +94,22 @@ class SoftThemeExtension extends ThemeExtension<SoftThemeExtension> {
   }
 
   List<BoxShadow> outsetShadows({
-    double blur = 14,
-    double offset = 6,
+    double blur = 12,
+    double offset = 4.5,
     double strength = 1.0,
   }) {
-    final darkAlpha = (isDark ? 0.55 : 0.42) * strength;
-    final lightAlpha = (isDark ? 0.42 : 0.78) * strength;
+    final darkAlpha = (isDark ? 0.50 : 0.42) * strength;
+    final lightAlpha = (isDark ? 0.34 : 0.42) * strength;
     return [
       BoxShadow(
         color: shadowDark.withValues(alpha: darkAlpha.clamp(0.0, 1.0)),
-        blurRadius: blur,
-        offset: Offset(offset, offset),
+        blurRadius: blur * 1.15,
+        offset: Offset(offset, offset * 1.05),
       ),
       BoxShadow(
         color: shadowLight.withValues(alpha: lightAlpha.clamp(0.0, 1.0)),
         blurRadius: blur,
-        offset: Offset(-offset * 0.85, -offset * 0.85),
+        offset: Offset(-offset * 0.65, -offset * 0.65),
       ),
     ];
   }
@@ -117,16 +117,16 @@ class SoftThemeExtension extends ThemeExtension<SoftThemeExtension> {
   List<BoxShadow> accentGlowShadows({double blur = 10}) {
     return [
       BoxShadow(
-        color: accentGlow.withValues(alpha: isDark ? 0.55 : 0.28),
+        color: accentGlow.withValues(alpha: isDark ? 0.50 : 0.24),
         blurRadius: isDark ? blur * 0.65 : blur,
-        spreadRadius: isDark ? 0.0 : 0.5,
+        spreadRadius: isDark ? 0.0 : 0.4,
       ),
       BoxShadow(
-        color: accent.withValues(alpha: isDark ? 0.35 : 0.16),
-        blurRadius: isDark ? blur * 1.15 : blur * 1.3,
+        color: accent.withValues(alpha: isDark ? 0.32 : 0.14),
+        blurRadius: isDark ? blur * 1.15 : blur * 1.25,
         spreadRadius: -1,
       ),
-      ...outsetShadows(blur: 8, offset: 3, strength: isDark ? 0.55 : 0.7),
+      ...outsetShadows(blur: 8, offset: 3, strength: isDark ? 0.52 : 0.65),
     ];
   }
 
@@ -141,12 +141,12 @@ class SoftThemeExtension extends ThemeExtension<SoftThemeExtension> {
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(
         color: borderOverride ?? (activeAccent ? accentGlow : border),
-        width: activeAccent || borderOverride != null ? 1.6 : 1.0,
+        width: activeAccent || borderOverride != null ? 1.5 : 1.0,
       ),
       boxShadow: pressed
           ? [
               BoxShadow(
-                color: shadowDark.withValues(alpha: 0.35),
+                color: shadowDark.withValues(alpha: 0.32),
                 blurRadius: 6,
                 offset: const Offset(2, 2),
               ),
@@ -188,8 +188,8 @@ class AppTheme {
   static const Color softLightSurface = Color(0xFFEFECE3);
   static const Color softLightElevated = Color(0xFFF6F3EC);
   static const Color softLightPanel = Color(0xFFE1DCD0);
-  static const Color softLightShadowLight = Color(0xFFFFFFFF);
-  static const Color softLightShadowDark = Color(0xFFB8B0A0);
+  static const Color softLightShadowLight = Color(0xFFF6F3EC);
+  static const Color softLightShadowDark = Color(0xFFAFA695);
 
   static const Color softDarkBg = Color(0xFF171B22);
   static const Color softDarkSurface = Color(0xFF1E232C);
@@ -328,7 +328,7 @@ class AppTheme {
       accent: accent,
       onAccent: onAccent,
       accentGlow: glow,
-      border: lightButtonBorder,
+      border: const Color(0x289E9482),
       textPrimary: parentTextPrimary,
       textSecondary: parentTextSecondary,
       shadowLight: softLightShadowLight,

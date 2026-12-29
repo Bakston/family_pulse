@@ -649,24 +649,10 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
 
                 return Scaffold(
                   backgroundColor: soft.background,
-                  appBar: AppBar(
-                    centerTitle: true,
-                    elevation: 0,
-                    backgroundColor: soft.background,
-                    title: Text(
-                      'ПАНЕЛЬ РОДИТЕЛЯ',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.8,
-                        color: soft.textPrimary,
-                      ),
-                    ),
-                  ),
                   body: SafeArea(
                     bottom: false,
                     child: ListView(
-                      padding: const EdgeInsets.only(top: 12, bottom: 104),
+                      padding: const EdgeInsets.only(top: 18, bottom: 104),
                       children: [
                         if (childrenSnapshot.hasError) ...[
                           Padding(
