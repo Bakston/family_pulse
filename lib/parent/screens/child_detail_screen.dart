@@ -690,8 +690,8 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
               return [
                 ChildOverviewTile(
                   icon: Icons.person_rounded,
-                  title: 'Карточка ребёнка',
-                  subtitle: 'Настройка профиля ребёнка',
+                  title: childData['name']?.toString() ?? 'Профиль',
+                  subtitle: 'Карточка ребёнка',
                   onTap: _openProfileEditScreen,
                 ),
                 ChildOverviewTile(
