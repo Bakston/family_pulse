@@ -492,11 +492,8 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
         await PrivacyPolicySheet.show(
           context,
           consentStatus: status,
-          onOpenFullPolicy: () {
-            unawaited(
-              PrivacyConsentUi.showPolicyViewerSheet(context, uid: _currentUid),
-            );
-          },
+          onOpenPolicyUrl: (url) =>
+              PrivacyConsentUi.openPolicyUrl(context, url),
         );
       },
       onAboutTap: () async {

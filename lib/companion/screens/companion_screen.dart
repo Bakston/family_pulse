@@ -256,7 +256,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
         forcedContext: CompanionDialogueContext.lowEnergy,
       );
       _notifyBlocked(
-        'Недостаточно Искр. Попросите родителя обменять Звёзды на Искры или выполните задания.',
+        'Недостаточно энергии. Выполни задание, чтобы восстановить её.',
       );
       return;
     }
@@ -290,7 +290,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${companion.careActionLabel}: -$_careSparkCost Искр, +$_careXpGain XP',
+            '${companion.careActionLabel}: -$_careSparkCost энергии, +$_careXpGain XP',
           ),
         ),
       );
@@ -301,6 +301,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
 
   Future<void> _openExchangeRequestSheet({
     required ChildCompanion companion,
+    required int sparkBalance,
     required String childName,
     required int currentStars,
     required int sparksPerStar,
@@ -317,21 +318,12 @@ class _CompanionScreenState extends State<CompanionScreen> {
       return;
     }
 
-    final roomInTank = ChildCompanion.maxEnergy - companion.energy;
-    if (roomInTank <= 0) {
-      _notifyBlocked(
-        'Запас Искр уже полон (${ChildCompanion.maxEnergy}). Сначала потратьте Искры на уход.',
-      );
-      return;
-    }
     if (currentStars <= 0) {
       _notifyBlocked('У тебя пока 0 Звёзд для запроса на обмен.');
       return;
     }
 
-    final maxStarsByTank = (roomInTank / sparksPerStar).ceil();
-    final maxAllowedStars =
-        currentStars < maxStarsByTank ? currentStars : maxStarsByTank;
+    final maxAllowedStars = currentStars;
     final defaultStars = maxAllowedStars >= _defaultExchangeStarsStep
         ? _defaultExchangeStarsStep
         : maxAllowedStars;
@@ -351,8 +343,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
         return StatefulBuilder(
           builder: (context, setSheetState) {
             final parsed = int.tryParse(controller.text.trim()) ?? 0;
-            final previewSparks =
-                (parsed * sparksPerStar).clamp(0, roomInTank);
+            final previewSparks = parsed > 0 ? parsed * sparksPerStar : 0;
 
             void updateStars(int value) {
               final clamped = value.clamp(1, maxAllowedStars);
@@ -378,16 +369,6 @@ class _CompanionScreenState extends State<CompanionScreen> {
                 setSheetState(() {
                   validationError =
                       'Недостаточно Звёзд (доступно: $currentStars)';
-                });
-                return;
-              }
-              if (amount * sparksPerStar > roomInTank) {
-                unawaited(
-                  CompanionSoundService.play(CompanionSoundEffect.blocked),
-                );
-                setSheetState(() {
-                  validationError =
-                      'Слишком много для шкалы Искр (свободно: $roomInTank, макс.: $maxStarsByTank ★)';
                 });
                 return;
               }
@@ -443,7 +424,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Твои Звёзды: $currentStars ★ • Искры компаньона: ${companion.energy}/${ChildCompanion.maxEnergy}',
+                            'Твои Звёзды: $currentStars ★ • Твои Искры: $sparkBalance',
                             style: const TextStyle(
                               fontFamily: AppTheme.fontFamily,
                               fontSize: 13,
@@ -540,8 +521,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
     controller.dispose();
     if (starsToRequest == null || starsToRequest <= 0 || !mounted) return;
 
-    final expectedSparks =
-        (starsToRequest * sparksPerStar).clamp(0, roomInTank);
+    final expectedSparks = starsToRequest * sparksPerStar;
 
     setState(() => _isBusy = true);
     bool sent = false;
@@ -580,6 +560,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
   }
 
   Future<void> _openSettingsSheet({
+    required int sparkBalance,
     required ChildCompanion companion,
     required String childName,
     required int currentStars,
@@ -670,13 +651,14 @@ class _CompanionScreenState extends State<CompanionScreen> {
                         ),
                       ),
                       subtitle: Text(
-                        'Искры: ${companion.energy} • Звёзды: $currentStars ★ (курс: 1 ★ = ${ExchangeService.sparks(sparksPerStar)})',
+                        'Искры: $sparkBalance • Звёзды: $currentStars ★ (курс: 1 ★ = ${ExchangeService.sparks(sparksPerStar)})',
                       ),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () {
                         Navigator.pop(sheetContext);
                         _openExchangeRequestSheet(
                           companion: companion,
+                          sparkBalance: sparkBalance,
                           childName: childName,
                           currentStars: currentStars,
                           sparksPerStar: sparksPerStar,
@@ -810,6 +792,9 @@ class _CompanionScreenState extends State<CompanionScreen> {
               int.tryParse(goalMap['current']?.toString() ?? '0') ?? 0;
         }
 
+        final int sparkBalance =
+            int.tryParse(childMap['sparks']?.toString() ?? '0') ?? 0;
+
         int sparksPerStar = _defaultSparksPerStar;
         if (childMap['companionExchange'] is Map) {
           final exMap =
@@ -844,6 +829,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
                 IconButton(
                   tooltip: 'Настройки',
                   onPressed: () => _openSettingsSheet(
+                    sparkBalance: sparkBalance,
                     companion: companion!,
                     childName: childName,
                     currentStars: currentStars,
@@ -1012,10 +998,10 @@ class _CompanionScreenState extends State<CompanionScreen> {
                             const SizedBox(height: 12),
                             _StatBar(
                               title:
-                                  'Искры (${companion.energy}/${ChildCompanion.maxEnergy})',
+                                  'Энергия (${companion.energy}/${ChildCompanion.maxEnergy})',
                               subtitle: companion.isSleeping
                                   ? 'Персонаж спит без штрафов — разбудите его уходом'
-                                  : 'Потолок 100: тратьте Искры на уход, чтобы освободить место',
+                                  : 'Энергия тратится на уход за компаньоном',
                               value: companion.energyProgress,
                               color: companion.isSleeping
                                   ? secondaryText
@@ -1040,7 +1026,7 @@ class _CompanionScreenState extends State<CompanionScreen> {
                                     : () => _handleCareAction(companion!),
                                 icon: const Icon(Icons.bolt_rounded),
                                 label: Text(
-                                  '${companion.careActionLabel} (-$_careSparkCost Искр → +$_careXpGain XP)',
+                                  '${companion.careActionLabel} (-$_careSparkCost энергии → +$_careXpGain XP)',
                                   style: const TextStyle(
                                     fontFamily: AppTheme.fontFamily,
                                     fontWeight: FontWeight.bold,
