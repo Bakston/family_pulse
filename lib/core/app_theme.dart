@@ -98,8 +98,8 @@ class SoftThemeExtension extends ThemeExtension<SoftThemeExtension> {
     double offset = 6,
     double strength = 1.0,
   }) {
-    final darkAlpha = (isDark ? 0.55 : 0.65) * strength;
-    final lightAlpha = (isDark ? 0.42 : 0.72) * strength;
+    final darkAlpha = (isDark ? 0.55 : 0.42) * strength;
+    final lightAlpha = (isDark ? 0.42 : 0.78) * strength;
     return [
       BoxShadow(
         color: shadowDark.withValues(alpha: darkAlpha.clamp(0.0, 1.0)),
@@ -117,7 +117,7 @@ class SoftThemeExtension extends ThemeExtension<SoftThemeExtension> {
   List<BoxShadow> accentGlowShadows({double blur = 10}) {
     return [
       BoxShadow(
-        color: accentGlow.withValues(alpha: isDark ? 0.55 : 0.30),
+        color: accentGlow.withValues(alpha: isDark ? 0.55 : 0.28),
         blurRadius: isDark ? blur * 0.65 : blur,
         spreadRadius: isDark ? 0.0 : 0.5,
       ),
@@ -182,14 +182,14 @@ class AppTheme {
   }
 
   // ====================================================
-  // ЭТАЛОННЫЙ МЯГКИЙ НЕОМОРФИЗМ (БАЗА + ГЕНДЕРНЫЕ АКЦЕНТЫ)
+  // ЭТАЛОННЫЙ МЯГКИЙ НЕОМОРФИЗМ (БАЗА BONE + ГЕНДЕРНЫЕ АКЦЕНТЫ)
   // ====================================================
-  static const Color softLightBg = Color(0xFFF3EBDD);
-  static const Color softLightSurface = Color(0xFFFBF5EA);
-  static const Color softLightElevated = Color(0xFFFFFAF1);
-  static const Color softLightPanel = Color(0xFFEBE0CD);
-  static const Color softLightShadowLight = Color(0xFFFFFDF8);
-  static const Color softLightShadowDark = Color(0xFFCDBB9C);
+  static const Color softLightBg = Color(0xFFEAE5DA);
+  static const Color softLightSurface = Color(0xFFEFECE3);
+  static const Color softLightElevated = Color(0xFFF6F3EC);
+  static const Color softLightPanel = Color(0xFFE1DCD0);
+  static const Color softLightShadowLight = Color(0xFFFFFFFF);
+  static const Color softLightShadowDark = Color(0xFFB8B0A0);
 
   static const Color softDarkBg = Color(0xFF171B22);
   static const Color softDarkSurface = Color(0xFF1E232C);
@@ -198,12 +198,15 @@ class AppTheme {
   static const Color softDarkShadowLight = Color(0xFF303847);
   static const Color softDarkShadowDark = Color(0xFF0A0D12);
 
-  // Акценты: родитель/нейтрально — мятный, мальчик — синий, девочка — розовый
-  static const Color mintAccent = Color(0xFF5ECFB1);
-  static const Color mintGlow = Color(0xFF9BE5C8);
-  static const Color boyAccentLight = Color(0xFF3B82F6);
+  // Акценты: родитель/нейтрально — шалфей (светлая) / мята (тёмная),
+  // мальчик — пыльный деним / синий, девочка — терракота / розовый
+  static const Color mintAccent = Color(0xFF2F6F5E);
+  static const Color mintAccentDark = Color(0xFF5ECFB1);
+  static const Color mintGlow = Color(0xFF7FA89B);
+  static const Color mintGlowDark = Color(0xFF9BE5C8);
+  static const Color boyAccentLight = Color(0xFF3D6A8E);
   static const Color boyAccentDark = Color(0xFF60A5FA);
-  static const Color girlAccentLight = Color(0xFFEC4899);
+  static const Color girlAccentLight = Color(0xFFB05E57);
   static const Color girlAccentDark = Color(0xFFF472B6);
 
   // ====================================================
@@ -236,19 +239,19 @@ class AppTheme {
   static const Color girlTextSecondary = Color(0xFFA08C9D);
 
   // ====================================================
-  // РОДИТЕЛЬСКАЯ СВЕТЛАЯ (Soft Tactile Mint)
+  // РОДИТЕЛЬСКАЯ СВЕТЛАЯ (Soft Tactile Bone)
   // ====================================================
   static const Color parentBackground = softLightBg;
   static const Color parentSurface = softLightSurface;
-  static const Color parentGlassPanel = Color(0x99E8ECE9);
+  static const Color parentGlassPanel = Color(0x99E1DCD0);
   static const Color parentPrimaryAccent = mintAccent;
-  static const Color parentSecondaryAccent = Color(0xFF666D75);
-  static const Color parentTextPrimary = Color(0xFF3B2F26);
-  static const Color parentTextSecondary = Color(0xFF73614F);
+  static const Color parentSecondaryAccent = Color(0xFF68645B);
+  static const Color parentTextPrimary = Color(0xFF2B2A27);
+  static const Color parentTextSecondary = Color(0xFF68645B);
 
   static const Color lightButtonFill = softLightElevated;
-  static const Color lightButtonBorder = Color(0xFFE2D5C0);
-  static const Color lightButtonText = Color(0xFF3B2F26);
+  static const Color lightButtonBorder = Color(0xFFD5CFC1);
+  static const Color lightButtonText = Color(0xFF2B2A27);
 
   // ====================================================
   // РОДИТЕЛЬСКАЯ ТЁМНАЯ (Soft Dark Mint)
@@ -256,7 +259,7 @@ class AppTheme {
   static const Color darkBackground = softDarkBg;
   static const Color darkSurface = softDarkSurface;
   static const Color darkSurfaceElevated = softDarkElevated;
-  static const Color darkPrimaryAccent = mintAccent;
+  static const Color darkPrimaryAccent = mintAccentDark;
   static const Color darkSecondaryAccent = Color(0xFF94A3B8);
   static const Color darkTextPrimary = Color(0xFFF1F5F9);
   static const Color darkTextSecondary = Color(0xFF94A3B8);
@@ -265,10 +268,10 @@ class AppTheme {
   static const Color darkButtonBorder = Color(0xFF2B364B);
   static const Color darkButtonText = Color(0xFFE2E8F0);
 
-  // Общие статусные цвета
-  static const Color successColor = Color(0xFF10B981);
-  static const Color warningColor = Color(0xFFF59E0B);
-  static const Color errorColor = Color(0xFFEF4444);
+  // Общие статусные цвета (гармонизированные с Bone)
+  static const Color successColor = Color(0xFF3E7C59);
+  static const Color warningColor = Color(0xFFC48A3A);
+  static const Color errorColor = Color(0xFFB84A4A);
 
   static const BorderRadius pillRadius = BorderRadius.all(Radius.circular(999));
 
@@ -285,17 +288,17 @@ class AppTheme {
       final isGirl = resolveGenderFromRole(gender) == 'girl';
       if (isGirl) {
         accent = isDark ? girlAccentDark : girlAccentLight;
-        glow = const Color(0xFFF9A8D4);
-        onAccent = isDark ? const Color(0xFF2A0919) : Colors.white;
+        glow = isDark ? const Color(0xFFF9A8D4) : const Color(0xFFD39A94);
+        onAccent = isDark ? const Color(0xFF2A0919) : softLightElevated;
       } else {
         accent = isDark ? boyAccentDark : boyAccentLight;
-        glow = const Color(0xFF93C5FD);
-        onAccent = isDark ? const Color(0xFF0A192F) : Colors.white;
+        glow = isDark ? const Color(0xFF93C5FD) : const Color(0xFF8AA8C0);
+        onAccent = isDark ? const Color(0xFF0A192F) : softLightElevated;
       }
     } else {
-      accent = mintAccent;
-      glow = mintGlow;
-      onAccent = isDark ? const Color(0xFF0C1A16) : const Color(0xFF0E2620);
+      accent = isDark ? mintAccentDark : mintAccent;
+      glow = isDark ? mintGlowDark : mintGlow;
+      onAccent = isDark ? const Color(0xFF0C1A16) : softLightElevated;
     }
 
     if (isDark) {
@@ -325,7 +328,7 @@ class AppTheme {
       accent: accent,
       onAccent: onAccent,
       accentGlow: glow,
-      border: const Color(0x38CDBB9C),
+      border: lightButtonBorder,
       textPrimary: parentTextPrimary,
       textSecondary: parentTextSecondary,
       shadowLight: softLightShadowLight,
