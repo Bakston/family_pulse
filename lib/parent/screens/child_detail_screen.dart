@@ -626,9 +626,6 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
             double.tryParse(locData['speed']?.toString() ?? '0') ?? 0.0;
         final dynamic timestamp = locData['timestamp'];
 
-        final int batteryLevel =
-            int.tryParse(locData['batteryLevel']?.toString() ?? '100') ?? 100;
-        final bool isCharging = locData['isCharging'] == true;
 
         final double speedValueKmh = speed > 0 ? speed * 3.6 : 0.0;
 
@@ -675,11 +672,8 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
             lng: lng,
             accuracyMeters: accuracy,
             speedKmh: speedValueKmh,
-            batteryLevel: batteryLevel,
-            isCharging: isCharging,
             updatedText: _formatTimestamp(timestamp),
             geofences: geofencesList,
-            onEditProfile: _openProfileEditScreen,
             onRefreshLocation: () => _childRef.child('commands').update({
               'forceLocationAt': ServerValue.timestamp,
             }),
@@ -691,19 +685,24 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
               final pet = companion;
               return [
                 ChildOverviewTile(
-                  icon: Icons.schedule_rounded,
-                  title: 'Экранное время',
-                  subtitle:
-                      'Сегодня ${AppControlService.formatTotalDuration(todayMinutes)}',
-                  onTap: () => _openLiveSheet(
-                    childData,
-                    (data) => ChildScreenTimeCard(
-                      childName: currentChildName,
-                      childData: data,
-                      flat: true,
-                      onConfigurePressed: () =>
-                          _openAppsScreen(currentChildName),
-                    ),
+                  icon: Icons.person_rounded,
+                  title: 'Карточка ребёнка',
+                  subtitle: 'Настройка профиля ребёнка',
+                  onTap: _openProfileEditScreen,
+                ),
+                ChildOverviewTile(
+                  icon: Icons.pets_rounded,
+                  title: 'Компаньон',
+                  subtitle: pet == null
+                      ? 'Ещё не выбран'
+                      : '${pet.name} · уровень ${pet.level}',
+                  badge: pendingExchangeCount,
+                  onTap: () => _openCompanionExchangeSheet(
+                    currentChildName: currentChildName,
+                    currentStars: currentPoints,
+                    sparksPerStar: sparksPerStar,
+                    exchangeEnabled: exchangeEnabled,
+                    rawExchangeRequests: rawExchangeRequests,
                   ),
                 ),
                 ChildOverviewTile(
@@ -728,6 +727,22 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                   ),
                 ),
                 ChildOverviewTile(
+                  icon: Icons.schedule_rounded,
+                  title: 'Экранное время',
+                  subtitle:
+                      'Сегодня ${AppControlService.formatTotalDuration(todayMinutes)}',
+                  onTap: () => _openLiveSheet(
+                    childData,
+                    (data) => ChildScreenTimeCard(
+                      childName: currentChildName,
+                      childData: data,
+                      flat: true,
+                      onConfigurePressed: () =>
+                          _openAppsScreen(currentChildName),
+                    ),
+                  ),
+                ),
+                ChildOverviewTile(
                   icon: Icons.star_rounded,
                   title: 'Задания и цели',
                   subtitle: goal.target > 0
@@ -741,21 +756,6 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                       currentChildName,
                       expanded: true,
                     ),
-                  ),
-                ),
-                ChildOverviewTile(
-                  icon: Icons.pets_rounded,
-                  title: 'Компаньон',
-                  subtitle: pet == null
-                      ? 'Ещё не выбран'
-                      : '${pet.name} · уровень ${pet.level}',
-                  badge: pendingExchangeCount,
-                  onTap: () => _openCompanionExchangeSheet(
-                    currentChildName: currentChildName,
-                    currentStars: currentPoints,
-                    sparksPerStar: sparksPerStar,
-                    exchangeEnabled: exchangeEnabled,
-                    rawExchangeRequests: rawExchangeRequests,
                   ),
                 ),
               ];

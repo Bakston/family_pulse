@@ -7,7 +7,6 @@ import '../../core/services/app_log_service.dart';
 import '../../features/widgets/family_map_widget.dart';
 import '../../features/widgets/map_markers.dart';
 import '../../features/widgets/soft_surface.dart';
-import '../../features/widgets/user_avatar_widget.dart';
 
 /// Плитка настроек в нижней половине экрана ребёнка.
 class ChildOverviewTile {
@@ -26,7 +25,7 @@ class ChildOverviewTile {
   final int badge;
 }
 
-/// Экран ребёнка: сверху карта и телеметрия, снизу плитки настроек.
+/// Экран ребёнка: сверху карта и краткая телеметрия, снизу плитки настроек.
 class ChildOverviewView extends StatefulWidget {
   const ChildOverviewView({
     super.key,
@@ -37,11 +36,8 @@ class ChildOverviewView extends StatefulWidget {
     required this.lng,
     required this.accuracyMeters,
     required this.speedKmh,
-    required this.batteryLevel,
-    required this.isCharging,
     required this.updatedText,
     required this.geofences,
-    required this.onEditProfile,
     required this.onRefreshLocation,
     required this.buildTiles,
   });
@@ -53,11 +49,8 @@ class ChildOverviewView extends StatefulWidget {
   final double? lng;
   final double accuracyMeters;
   final double speedKmh;
-  final int batteryLevel;
-  final bool isCharging;
   final String updatedText;
   final List<GeofencePoint> geofences;
-  final VoidCallback onEditProfile;
   final Future<void> Function() onRefreshLocation;
 
   final List<ChildOverviewTile> Function() buildTiles;
@@ -169,87 +162,70 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
                 ),
               ),
         Positioned(
-          left: 16,
-          right: 16,
+          left: 12,
+          right: 12,
           top: MediaQuery.of(context).padding.top + 8,
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                children: [
-                  _roundButton(
-                    soft,
-                    icon: Icons.arrow_back_rounded,
-                    tooltip: 'Назад',
-                    onTap: () => Navigator.pop(context),
-                  ),
-                  const SizedBox(height: 8),
-                  _roundButton(
-                    soft,
-                    icon: Icons.history_rounded,
-                    tooltip: 'История',
-                    onTap: _hasCoords
-                        ? () => _mapKey.currentState?.openHistorySheet(
-                              hasCoords: true,
-                              targetPos: _position,
-                              activeZone: _zoneTitle,
-                            )
-                        : null,
-                  ),
-                  const SizedBox(height: 8),
-                  _roundButton(
-                    soft,
-                    icon: Icons.directions_rounded,
-                    tooltip: 'Маршрут',
-                    onTap: _hasCoords
-                        ? () => _mapKey.currentState?.openRouteSheet(
-                              hasCoords: true,
-                              targetPos: _position,
-                              activeZone: _zoneTitle,
-                            )
-                        : null,
-                  ),
-                  const SizedBox(height: 8),
-                  _roundButton(
-                    soft,
-                    icon: Icons.place_rounded,
-                    tooltip: 'Места',
-                    onTap: _hasCoords ? _openPlaces : null,
-                  ),
-                ],
+              _roundButton(
+                soft,
+                icon: Icons.arrow_back_rounded,
+                tooltip: 'Назад',
+                onTap: () => Navigator.pop(context),
               ),
-              const SizedBox(width: 8),
-              Expanded(child: _buildNameChip(soft)),
-            ],
-          ),
-        ),
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: 10,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
+              _roundButton(
+                soft,
+                icon: Icons.history_rounded,
+                tooltip: 'История',
+                onTap: _hasCoords
+                    ? () => _mapKey.currentState?.openHistorySheet(
+                          hasCoords: true,
+                          targetPos: _position,
+                          activeZone: _zoneTitle,
+                        )
+                    : null,
+              ),
+              _roundButton(
+                soft,
+                icon: Icons.directions_rounded,
+                tooltip: 'Маршрут',
+                onTap: _hasCoords
+                    ? () => _mapKey.currentState?.openRouteSheet(
+                          hasCoords: true,
+                          targetPos: _position,
+                          activeZone: _zoneTitle,
+                        )
+                    : null,
+              ),
+              _roundButton(
+                soft,
+                icon: Icons.place_rounded,
+                tooltip: 'Места',
+                onTap: _hasCoords ? _openPlaces : null,
+              ),
               _roundButton(
                 soft,
                 icon: Icons.refresh_rounded,
                 tooltip: 'Обновить местоположение',
                 onTap: _refreshLocation,
               ),
-              const SizedBox(height: 8),
-              if (_hasCoords) ...[
-                _roundButton(
-                  soft,
-                  icon: Icons.my_location_rounded,
-                  tooltip: 'Показать на карте',
-                  onTap: () =>
-                      _mapKey.currentState?.moveTo(_position, zoom: 16.5),
-                ),
-                const SizedBox(height: 8),
-              ],
-              _buildTelemetry(soft),
+              _roundButton(
+                soft,
+                icon: Icons.my_location_rounded,
+                tooltip: 'Показать ребёнка',
+                onTap: _hasCoords
+                    ? () => _mapKey.currentState?.moveTo(_position, zoom: 16.5)
+                    : null,
+              ),
             ],
           ),
+        ),
+        Positioned(
+          left: 24,
+          right: 24,
+          bottom: 4,
+          child: _buildTelemetry(soft),
         ),
       ],
     );
@@ -347,72 +323,18 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
     );
   }
 
-  Widget _buildNameChip(SoftThemeExtension soft) {
-    return Material(
-      color: soft.surface,
-      elevation: 2,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: widget.onEditProfile,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          child: Row(
-            children: [
-              UserAvatarWidget(
-                avatarBase64: widget.avatarBase64,
-                radius: 16,
-                fallbackIcon: Icons.child_care,
-                fallbackBackgroundColor: soft.accent,
-                fallbackIconColor: soft.onAccent,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.childName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: soft.textPrimary,
-                      ),
-                    ),
-                    Text(
-                      _hasCoords
-                          ? '$_zoneTitle (${widget.updatedText})'
-                          : _zoneTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: soft.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildTelemetry(SoftThemeExtension soft) {
     Widget item(String value, String label) {
       return Expanded(
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
                 value,
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: soft.textPrimary,
                 ),
@@ -420,34 +342,32 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
             ),
             Text(
               label,
-              style: TextStyle(fontSize: 12, color: soft.textSecondary),
+              style: TextStyle(fontSize: 10.5, color: soft.textSecondary),
             ),
           ],
         ),
       );
     }
 
-    return Material(
-      color: soft.surface,
-      elevation: 2,
-      borderRadius: BorderRadius.circular(20),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: soft.surface.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(14),
+      ),
       child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-          child: Row(
-            children: [
-              item(
-                '${widget.batteryLevel}%',
-                widget.isCharging ? 'Зарядка' : 'Заряд',
-              ),
-              item(widget.speedKmh.toStringAsFixed(1), 'км/ч'),
-              item(
-                widget.accuracyMeters > 0
-                    ? '${widget.accuracyMeters.toStringAsFixed(0)} м'
-                    : '—',
-                'Точность',
-              ),
-            ],
-          ),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Row(
+          children: [
+            item(widget.speedKmh.toStringAsFixed(1), 'км/ч'),
+            item(
+              widget.accuracyMeters > 0
+                  ? '${widget.accuracyMeters.toStringAsFixed(0)} м'
+                  : '—',
+              'Точность',
+            ),
+            item(_hasCoords ? widget.updatedText : '—', 'Обновлено'),
+          ],
+        ),
       ),
     );
   }
@@ -459,11 +379,14 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
       onTap: tile.onTap,
       radius: 20,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: Align(
+      child: LayoutBuilder(
+        builder: (context, constraints) => Align(
+          alignment: Alignment.centerLeft,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
+            child: SizedBox(
+              width: constraints.maxWidth,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -491,6 +414,8 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
               ),
             ),
           ),
+        ),
+      ),
     );
   }
 }
