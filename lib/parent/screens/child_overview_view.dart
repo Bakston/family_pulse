@@ -64,6 +64,12 @@ class ChildOverviewView extends StatefulWidget {
 }
 
 class _ChildOverviewViewState extends State<ChildOverviewView> {
+  /// Общая высота панели телеметрии и сторона кнопок на карте.
+  static const double _mapControlSize = 40;
+
+  /// Прозрачность фона кнопок и панели.
+  static const double _mapControlAlpha = 0.5;
+
   final GlobalKey<FamilyMapWidgetState> _mapKey =
       GlobalKey<FamilyMapWidgetState>();
 
@@ -316,15 +322,23 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
     required String tooltip,
     required VoidCallback? onTap,
   }) {
-    return Material(
-      color: soft.surface,
-      elevation: 2,
-      borderRadius: BorderRadius.circular(16),
-      child: IconButton(
-        tooltip: tooltip,
-        onPressed: onTap,
-        icon: Icon(icon, size: 22),
-        color: soft.textPrimary,
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: soft.surface.withValues(alpha: _mapControlAlpha),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: SizedBox.square(
+            dimension: _mapControlSize,
+            child: Icon(
+              icon,
+              size: 20,
+              color: onTap == null ? soft.textSecondary : soft.textPrimary,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -332,12 +346,12 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
   Widget _buildTelemetry(SoftThemeExtension soft) {
     Widget item(String value, String label) {
       return Expanded(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
                 value,
                 style: TextStyle(
                   fontSize: 13,
@@ -345,24 +359,24 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
                   color: soft.textPrimary,
                 ),
               ),
-            ),
-            Text(
-              label,
-              style: TextStyle(fontSize: 10.5, color: soft.textSecondary),
-            ),
-          ],
+              Text(
+                label,
+                style: TextStyle(fontSize: 10.5, color: soft.textSecondary),
+              ),
+            ],
+          ),
         ),
       );
     }
 
-    return DecoratedBox(
+    return Container(
+      height: _mapControlSize,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: soft.surface.withValues(alpha: 0.65),
+        color: soft.surface.withValues(alpha: _mapControlAlpha),
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: Row(
+      child: Row(
           children: [
             item(widget.speedKmh.toStringAsFixed(1), 'км/ч'),
             item(
@@ -373,7 +387,6 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
             ),
             item(_hasCoords ? widget.updatedText : '—', 'Обновлено'),
           ],
-        ),
       ),
     );
   }
