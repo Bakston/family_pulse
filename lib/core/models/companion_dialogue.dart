@@ -61,7 +61,7 @@ class CompanionDialogue {
           case CompanionDialogueContext.sleepy:
             return [
               'Хр-р… даже самым смелым героям нужен отдых. Разбудишь уходом?',
-              'Дремлю и коплю искры. Ничего не потеряно — просто покорми меня огнём!',
+              'Дремлю и коплю силы. Ничего не потеряно — просто покорми меня огнём!',
             ];
           case CompanionDialogueContext.fullTank:
             return [
@@ -70,7 +70,7 @@ class CompanionDialogue {
             ];
           case CompanionDialogueContext.lowEnergy:
             return [
-              'Искры на исходе! Выполни задание или выдержи лимит экрана.',
+              'Энергия на исходе! Выполни задание или выдержи лимит экрана.',
               'Нужно подзарядиться — заглянем в список дел?',
             ];
           case CompanionDialogueContext.careAction:

@@ -9,6 +9,7 @@ class ParentCompanionCard extends StatelessWidget {
   final ChildCompanion? companion;
   final String childGender;
   final int currentStars;
+  final int sparkBalance;
   final int pendingExchangeCount;
   final int sparksPerStar;
   final VoidCallback onTap;
@@ -22,6 +23,7 @@ class ParentCompanionCard extends StatelessWidget {
     required this.companion,
     this.childGender = 'boy',
     this.currentStars = 0,
+    this.sparkBalance = 0,
     this.pendingExchangeCount = 0,
     this.sparksPerStar = 2,
     required this.onTap,
@@ -274,7 +276,7 @@ class ParentCompanionCard extends StatelessWidget {
   Widget _buildFooter(ChildCompanion? item) {
     final accent =
         item == null ? const Color(0xFFD97706) : _elementAccent(item.element);
-    final sparksValue = item == null ? '—' : '${item.energy}';
+    final sparksValue = '$sparkBalance';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),

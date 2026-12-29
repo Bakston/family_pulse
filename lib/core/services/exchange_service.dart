@@ -1,8 +1,5 @@
-import 'dart:math' as math;
-
 import 'package:firebase_database/firebase_database.dart';
 
-import '../models/child_companion.dart';
 
 /// Обмен Звёзд ребёнка на Искры компаньона.
 class ExchangeService {
@@ -69,42 +66,32 @@ class ExchangeService {
     return result.committed && result.snapshot.exists;
   }
 
-  /// Списывает Звёзды и начисляет Искры. Возвращает текст ошибки
-  /// или null, если всё прошло.
+  /// Списывает Звёзды и начисляет Искры на баланс ребёнка. Искры — это
+  /// валюта компаньона, она не связана с его энергией и не ограничена.
+  /// Возвращает текст ошибки или null, если всё прошло.
   static Future<String?> approve(
     String childId,
     String requestId, {
     required int stars,
-    required int expectedSparks,
-    required int sparksPerStar,
+    required int sparks,
   }) async {
+    if (stars <= 0 || sparks <= 0) return 'Пустой запрос';
     final request = _child(childId).child('exchangeRequests/$requestId');
-    final companion = _child(childId).child('companion');
-
-    final snap = await companion.get();
-    if (snap.value is! Map) return 'Компаньон ещё не создан';
-    final energy =
-        int.tryParse((snap.value as Map)['energy']?.toString() ?? '80') ?? 80;
-    final added =
-        math.min(expectedSparks, ChildCompanion.maxEnergy - energy);
-    if (added <= 0) return 'Запас искр уже полон';
-    // Если шкала успела заполниться, лишние Звёзды не списываются.
-    final spent = math.min(stars, (added / sparksPerStar).ceil());
 
     if (!await _moveStatus(request, 'pending', 'approved')) {
       return 'Запрос уже обработан';
     }
     var charged = false;
     try {
-      charged = await _changeStars(childId, -spent);
+      charged = await _changeStars(childId, -stars);
       if (!charged) {
         await _moveStatus(request, 'approved', 'pending');
         return 'Недостаточно Звёзд';
       }
-      await companion.update({'energy': energy + added});
+      await _child(childId).child('sparks').set(ServerValue.increment(sparks));
       return null;
     } catch (_) {
-      if (charged) await _changeStars(childId, spent);
+      if (charged) await _changeStars(childId, stars);
       await _moveStatus(request, 'approved', 'pending');
       rethrow;
     }

@@ -168,12 +168,6 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                     entry.value['sparksExpected']?.toString() ?? '0',
                   ) ??
                   0;
-              // Курс берётся из запроса: ребёнок соглашался именно на него.
-              final rate = int.tryParse(
-                    entry.value['sparksPerStar']?.toString() ?? '',
-                  ) ??
-                  sparksPerStar;
-
               setSheetState(() => busy = true);
               String message;
               try {
@@ -182,8 +176,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                     widget.childId,
                     entry.key,
                     stars: requested,
-                    expectedSparks: expected,
-                    sparksPerStar: rate > 0 ? rate : 1,
+                    sparks: expected,
                   );
                   message = error ?? 'Обмен выполнен';
                 } else {
@@ -690,8 +683,8 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
               return [
                 ChildOverviewTile(
                   icon: Icons.person_rounded,
-                  title: childData['name']?.toString() ?? 'Профиль',
-                  subtitle: 'Карточка ребёнка',
+                  title: 'Карточка ребёнка',
+                  subtitle: 'Настройка профиля ребёнка',
                   onTap: _openProfileEditScreen,
                 ),
                 ChildOverviewTile(
@@ -838,6 +831,8 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                   companion: companion,
                   childGender: childGender,
                   currentStars: currentPoints,
+                  sparkBalance:
+                      int.tryParse(childData['sparks']?.toString() ?? '0') ?? 0,
                   pendingExchangeCount: pendingExchangeCount,
                   sparksPerStar: sparksPerStar,
                   onTap: () => _openCompanionExchangeSheet(
