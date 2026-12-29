@@ -37,6 +37,8 @@ class ChildOverviewView extends StatefulWidget {
     required this.accuracyMeters,
     required this.speedKmh,
     required this.updatedText,
+    required this.batteryLevel,
+    required this.isCharging,
     required this.geofences,
     required this.onRefreshLocation,
     required this.buildTiles,
@@ -50,6 +52,8 @@ class ChildOverviewView extends StatefulWidget {
   final double accuracyMeters;
   final double speedKmh;
   final String updatedText;
+  final int? batteryLevel;
+  final bool isCharging;
   final List<GeofencePoint> geofences;
   final Future<void> Function() onRefreshLocation;
 
@@ -291,7 +295,7 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
       ],
       childMarker: Marker(
         point: position,
-        width: 110,
+        width: 170,
         height: 96,
         alignment: Alignment.topCenter,
         child: ChildAvatarMapMarker(
@@ -299,6 +303,8 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
           childName: widget.childName,
           isOnline: true,
           isMoving: widget.speedKmh > 12.0,
+          batteryLevel: widget.batteryLevel,
+          isCharging: widget.isCharging,
         ),
       ),
     );

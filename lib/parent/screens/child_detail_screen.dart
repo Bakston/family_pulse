@@ -673,6 +673,10 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
             accuracyMeters: accuracy,
             speedKmh: speedValueKmh,
             updatedText: _formatTimestamp(timestamp),
+            batteryLevel: int.tryParse(
+              locData['batteryLevel']?.toString() ?? '',
+            ),
+            isCharging: locData['isCharging'] == true,
             geofences: geofencesList,
             onRefreshLocation: () => _childRef.child('commands').update({
               'forceLocationAt': ServerValue.timestamp,

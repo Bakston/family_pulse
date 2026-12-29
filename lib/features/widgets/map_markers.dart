@@ -8,12 +8,18 @@ class ChildAvatarMapMarker extends StatelessWidget {
   final bool isOnline;
   final bool isMoving;
 
+  /// Заряд телефона ребёнка; null — не показывать.
+  final int? batteryLevel;
+  final bool isCharging;
+
   const ChildAvatarMapMarker({
     super.key,
     required this.avatarBase64,
     required this.childName,
     this.isOnline = true,
     this.isMoving = false,
+    this.batteryLevel,
+    this.isCharging = false,
   });
 
   @override
@@ -50,14 +56,38 @@ class ChildAvatarMapMarker extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 4),
-              Text(
-                childName,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.black87,
+              Flexible(
+                child: Text(
+                  childName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.black87,
+                  ),
                 ),
               ),
+              if (batteryLevel != null) ...[
+                const SizedBox(width: 6),
+                Icon(
+                  isCharging
+                      ? Icons.battery_charging_full_rounded
+                      : Icons.battery_std_rounded,
+                  size: 12,
+                  color: batteryLevel! <= 20 && !isCharging
+                      ? Colors.red
+                      : Colors.black54,
+                ),
+                Text(
+                  '$batteryLevel%',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
