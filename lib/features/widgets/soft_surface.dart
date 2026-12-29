@@ -38,15 +38,15 @@ class SoftSurface extends StatelessWidget {
     final shadows = activeAccent
         ? soft.accentGlowShadows()
         : soft.outsetShadows(
-            blur: 12,
-            offset: 4.5,
-            strength: (shadowStrength * 0.95).clamp(0.2, 1.25),
+            blur: 14,
+            offset: 6,
+            strength: (shadowStrength * 1.15).clamp(0.2, 1.4),
           );
 
     final effectiveBorder = borderColor ??
         (activeAccent
             ? soft.accentGlow
-            : soft.shadowDark.withValues(alpha: soft.isDark ? 0.42 : 0.16));
+            : soft.shadowDark.withValues(alpha: soft.isDark ? 0.45 : 0.22));
 
     Widget box = Container(
       margin: margin,
@@ -56,7 +56,7 @@ class SoftSurface extends StatelessWidget {
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(
           color: effectiveBorder,
-          width: activeAccent || borderColor != null ? 1.5 : 1.0,
+          width: activeAccent || borderColor != null ? 1.6 : 1.0,
         ),
         boxShadow: shadows,
       ),
@@ -72,7 +72,7 @@ class SoftSurface extends StatelessWidget {
   }
 }
 
-/// Имитация «вдавленного» (inset) контейнера для полей ввода, табов и панелей.
+/// Ровная подложка с тонкой рамкой для полей ввода, табов и панелей.
 class SoftInsetBox extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -90,7 +90,7 @@ class SoftInsetBox extends StatelessWidget {
     this.radius = 18,
     this.role = 'parent',
     this.gender = 'boy',
-    this.showInsetShadow = true,
+    this.showInsetShadow = false,
   });
 
   @override
@@ -105,12 +105,10 @@ class SoftInsetBox extends StatelessWidget {
     return Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: soft.isDark
-            ? soft.panelSurface
-            : soft.panelSurface.withValues(alpha: 0.78),
+        color: soft.panelSurface,
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(
-          color: soft.shadowDark.withValues(alpha: soft.isDark ? 0.52 : 0.20),
+          color: soft.shadowDark.withValues(alpha: soft.isDark ? 0.65 : 0.30),
           width: 1.0,
         ),
       ),
@@ -119,10 +117,8 @@ class SoftInsetBox extends StatelessWidget {
         child: showInsetShadow
             ? CustomPaint(
                 foregroundPainter: _InsetShadowPainter(
-                  darkColor: soft.shadowDark
-                      .withValues(alpha: soft.isDark ? 0.38 : 0.18),
-                  lightColor: soft.shadowLight
-                      .withValues(alpha: soft.isDark ? 0.10 : 0.24),
+                  darkColor: soft.shadowDark.withValues(alpha: soft.isDark ? 0.55 : 0.28),
+                  lightColor: soft.shadowLight.withValues(alpha: soft.isDark ? 0.16 : 0.58),
                   radius: radius,
                 ),
                 child: content,
@@ -193,12 +189,12 @@ class _SoftButtonState extends State<SoftButton> {
             borderRadius: BorderRadius.circular(widget.radius),
             border: Border.all(
               color: widget.filled
-                  ? soft.accentGlow.withValues(alpha: 0.75)
-                  : soft.shadowDark.withValues(alpha: soft.isDark ? 0.48 : 0.18),
+                  ? soft.accentGlow.withValues(alpha: 0.85)
+                  : soft.shadowDark.withValues(alpha: soft.isDark ? 0.5 : 0.25),
             ),
             boxShadow: _pressed || !enabled
                 ? null
-                : soft.outsetShadows(blur: 10, offset: 3.5, strength: 0.8),
+                : soft.outsetShadows(blur: 10, offset: 4, strength: 0.9),
           ),
           child: Center(
             widthFactor: 1,
@@ -239,8 +235,7 @@ class SoftDashedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final soft = AppTheme.softOf(context, role: role, gender: gender);
-    final dashColor =
-        soft.textSecondary.withValues(alpha: soft.isDark ? 0.55 : 0.42);
+    final dashColor = soft.textSecondary.withValues(alpha: soft.isDark ? 0.6 : 0.5);
 
     final body = CustomPaint(
       painter: _DashedRRectPainter(
@@ -298,11 +293,11 @@ class SoftAvatarRing extends StatelessWidget {
             boxShadow: online
                 ? [
                     BoxShadow(
-                      color: soft.accentGlow.withValues(alpha: 0.35),
-                      blurRadius: 9,
+                      color: soft.accentGlow.withValues(alpha: 0.42),
+                      blurRadius: 10,
                     ),
                   ]
-                : soft.outsetShadows(blur: 8, offset: 3, strength: 0.65),
+                : soft.outsetShadows(blur: 8, offset: 3, strength: 0.7),
           ),
           child: ClipOval(child: child),
         ),
@@ -379,7 +374,7 @@ class _InsetShadowPainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [darkColor, Colors.transparent],
-        stops: const [0.0, 0.16],
+        stops: const [0.0, 0.42],
       ).createShader(rect);
 
     final bottomPaint = Paint()
@@ -387,7 +382,7 @@ class _InsetShadowPainter extends CustomPainter {
         begin: Alignment.bottomCenter,
         end: Alignment.topCenter,
         colors: [lightColor, Colors.transparent],
-        stops: const [0.0, 0.10],
+        stops: const [0.0, 0.3],
       ).createShader(rect);
 
     canvas.drawRRect(rrect, topPaint);

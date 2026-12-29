@@ -161,7 +161,7 @@ class DailyTasksService {
 
               final shortDate = _formatShortRuDate(activeDate);
               chatEvents.add(
-                '⚠️ Штраф за $shortDate: $childName не выполнил(а) ежедневное задание «$title» (-$penalty Б)',
+                '⚠️ Штраф за $shortDate: $childName не выполнил(а) ежедневное задание «$title» (-$penalty ★)',
               );
             }
           }

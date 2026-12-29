@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/services/family_chat_service.dart';
+import 'soft_action_button.dart';
+import 'soft_form.dart';
 
 class ChildGoalActions {
   final String childId;
@@ -65,7 +67,7 @@ class ChildGoalActions {
     });
 
     final titlePart = goalTitle.isNotEmpty ? ' «$goalTitle»' : '';
-    final ptsPart = targetPoints > 0 ? ' ($targetPoints Б)' : '';
+    final ptsPart = targetPoints > 0 ? ' ($targetPoints ★)' : '';
     await _publishParentGoalEvent(
       (actor) =>
           '🎉 $actor одобрил(а) цель$titlePart$ptsPart для $currentChildName!',
@@ -75,7 +77,6 @@ class ChildGoalActions {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Цель ребёнка принята!'),
-        backgroundColor: Colors.green,
       ),
     );
   }
@@ -112,7 +113,6 @@ class ChildGoalActions {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Цель отклонена — ребёнок сможет предложить новую'),
-        backgroundColor: Colors.orange,
       ),
     );
   }
@@ -125,29 +125,15 @@ class ChildGoalActions {
     required int targetPoints,
   }) async {
     if (childId.isEmpty) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Завершить цель и выдать награду?'),
-        content: Text(
-          'Цель «$goalTitle» будет отмечена как выполненная (накоплено $currentPoints из $targetPoints Б), а счётчик баллов обнулится для новой цели.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Отмена'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Выдать награду'),
-          ),
-        ],
-      ),
+    final confirmed = await confirmSoftSheet(
+      context,
+      title: 'Завершить цель и выдать награду?',
+      message:
+          'Цель «$goalTitle» будет отмечена выполненной (накоплено $currentPoints из $targetPoints ★), а счётчик звёзд обнулится для новой цели.',
+      confirmLabel: 'Выдать награду',
     );
 
-    if (confirmed != true) return;
+    if (!confirmed) return;
 
     final nowMillis = DateTime.now().millisecondsSinceEpoch;
     await _childRef.child('taskHistory').push().set({
@@ -166,148 +152,147 @@ class ChildGoalActions {
 
     await _publishParentGoalEvent(
       (actor) =>
-          '🎁 $actor выдал(а) награду за цель «$goalTitle» ($targetPoints Б) для $currentChildName!',
+          '🎁 $actor выдал(а) награду за цель «$goalTitle» ($targetPoints ★) для $currentChildName!',
     );
 
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('Награда за цель «$goalTitle» выдана!'),
-        backgroundColor: Colors.green,
       ),
     );
   }
 
-  void showEditGoalDialog({
+  Future<void> showEditGoalDialog({
     required BuildContext context,
     required String currentChildName,
     required String currentTitle,
     required int currentTarget,
     required int currentPoints,
     required bool isPendingApproval,
-  }) {
+  }) async {
     if (childId.isEmpty) return;
-    final titleController = TextEditingController(text: currentTitle);
-    final targetController = TextEditingController(
-      text: currentTarget > 0 ? currentTarget.toString() : '5000',
-    );
-    final pointsController = TextEditingController(
-      text: currentPoints.toString(),
-    );
 
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            const Icon(Icons.emoji_events, color: Colors.amber, size: 26),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                isPendingApproval ? 'Согласование цели' : 'Редактировать цель',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width: MediaQuery.of(context).size.width,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: titleController,
-                decoration: InputDecoration(
-                  labelText: 'Название цели (награда)',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: targetController,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: 'Стоимость цели в баллах',
-                  suffixText: 'Б',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: pointsController,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: 'Текущий баланс ребёнка',
-                  suffixText: 'Б',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Отмена'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final title = titleController.text.trim();
-              final target = int.tryParse(targetController.text.trim()) ?? 0;
-              final current =
-                  int.tryParse(pointsController.text.trim()) ?? currentPoints;
-              if (title.isEmpty || target <= 0) return;
-
-              await _childRef.child('goal').update({
-                'title': title,
-                'target': target,
-                'current': current < 0 ? 0 : current,
-                'status': 'active',
-                'approvedAt': ServerValue.timestamp,
-              });
-
-              await _publishParentGoalEvent(
-                (actor) => isPendingApproval
-                    ? '🎉 $actor одобрил(а) цель для $currentChildName: «$title» ($target Б)'
-                    : '✏️ $actor обновил(а) цель для $currentChildName: «$title» ($target Б)',
-              );
-
-              if (dialogContext.mounted) {
-                Navigator.pop(dialogContext);
-              }
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    isPendingApproval
-                        ? 'Цель «$title» одобрена!'
-                        : 'Условия цели обновлены',
-                  ),
-                  backgroundColor: Colors.green,
-                ),
-              );
-            },
-            child: Text(
-              isPendingApproval ? 'Сохранить и принять' : 'Сохранить',
-            ),
-          ),
-        ],
+    final result = await showSoftSheet<({String title, int target, int current})>(
+      context,
+      _GoalSheet(
+        title: currentTitle,
+        target: currentTarget,
+        current: currentPoints,
+        isPendingApproval: isPendingApproval,
       ),
-    ).whenComplete(() {
-      titleController.dispose();
-      targetController.dispose();
-      pointsController.dispose();
+    );
+    if (result == null) return;
+
+    final title = result.title;
+    final target = result.target;
+
+    await _childRef.child('goal').update({
+      'title': title,
+      'target': target,
+      'current': result.current,
+      'status': 'active',
+      'approvedAt': ServerValue.timestamp,
     });
+
+    await _publishParentGoalEvent(
+      (actor) => isPendingApproval
+          ? '🎉 $actor одобрил(а) цель для $currentChildName: «$title» ($target ★)'
+          : '✏️ $actor обновил(а) цель для $currentChildName: «$title» ($target ★)',
+    );
+
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          isPendingApproval
+              ? 'Цель «$title» одобрена!'
+              : 'Условия цели обновлены',
+        ),
+      ),
+    );
+  }
+}
+
+class _GoalSheet extends StatefulWidget {
+  final String title;
+  final int target;
+  final int current;
+  final bool isPendingApproval;
+
+  const _GoalSheet({
+    required this.title,
+    required this.target,
+    required this.current,
+    required this.isPendingApproval,
+  });
+
+  @override
+  State<_GoalSheet> createState() => _GoalSheetState();
+}
+
+class _GoalSheetState extends State<_GoalSheet> {
+  late final TextEditingController _title =
+      TextEditingController(text: widget.title);
+  late final TextEditingController _target = TextEditingController(
+    text: widget.target > 0 ? '${widget.target}' : '5000',
+  );
+  late final TextEditingController _current =
+      TextEditingController(text: '${widget.current}');
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _target.dispose();
+    _current.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final title = _title.text.trim();
+    final target = int.tryParse(_target.text.trim()) ?? 0;
+    final current = int.tryParse(_current.text.trim()) ?? widget.current;
+    if (title.isEmpty || target <= 0) return;
+    Navigator.pop(context, (
+      title: title,
+      target: target,
+      current: current < 0 ? 0 : current,
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SoftSheetTitle(
+          widget.isPendingApproval ? 'Согласование цели' : 'Цель',
+        ),
+        const SoftLabel('Награда'),
+        SoftField(controller: _title, hint: 'Например: Велосипед'),
+        const SoftLabel('Стоимость цели'),
+        SoftField(
+          controller: _target,
+          hint: '5000',
+          suffix: '★',
+          keyboardType: TextInputType.number,
+        ),
+        const SoftLabel('Текущий баланс ребёнка'),
+        SoftField(
+          controller: _current,
+          hint: '0',
+          suffix: '★',
+          keyboardType: TextInputType.number,
+        ),
+        const SizedBox(height: 20),
+        SoftActionButton(
+          variant: SoftActionButtonVariant.primary,
+          onPressed: _submit,
+          child: Text(
+            widget.isPendingApproval ? 'Сохранить и принять' : 'Сохранить',
+          ),
+        ),
+      ],
+    );
   }
 }

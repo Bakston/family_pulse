@@ -5,10 +5,10 @@ import 'package:firebase_database/firebase_database.dart';
 
 import '../../core/app_theme.dart';
 import '../../core/services/app_control_service.dart';
-import '../../core/services/web_filter_service.dart';
 import '../../features/widgets/soft_action_button.dart';
 import '../../features/widgets/soft_surface.dart';
 import 'child_apps_sheets.dart';
+import 'child_web_filter_view.dart';
 
 enum _LockState { open, schedule, blocked }
 
@@ -35,7 +35,6 @@ class ChildAppsScreen extends StatefulWidget {
 class _ChildAppsScreenState extends State<ChildAppsScreen> {
   bool _initialAppOpened = false;
 
-  final TextEditingController _domainController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
   final Set<String> _expanded = <String>{};
   String _query = '';
@@ -59,213 +58,12 @@ class _ChildAppsScreenState extends State<ChildAppsScreen> {
   @override
   void dispose() {
     _clock?.cancel();
-    _domainController.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
   DatabaseReference get _childRef =>
       FirebaseDatabase.instance.ref('children/${widget.childId}');
-
-  /// Настройка фильтрации сайтов (DNS-VPN)
-  Widget _buildWebFilter() {
-    return StreamBuilder<DatabaseEvent>(
-        stream: _childRef.child('webFilter').onValue,
-        builder: (modalContext, snapshot) {
-          final filterMap =
-              (snapshot.hasData && snapshot.data!.snapshot.value is Map)
-                  ? Map<dynamic, dynamic>.from(
-                      snapshot.data!.snapshot.value as Map,
-                    )
-                  : <dynamic, dynamic>{};
-
-          final bool enabled = filterMap['enabled'] != false;
-          final String mode = filterMap['mode']?.toString() == 'whitelist'
-              ? 'whitelist'
-              : 'blacklist';
-          final bool blockAdult = filterMap['blockAdult'] != false;
-          final String activeListKey =
-              mode == 'whitelist' ? 'allowedDomains' : 'blockedDomains';
-          final List<String> domains =
-              WebFilterService.extractDomains(filterMap[activeListKey]);
-
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Включить веб-фильтр на устройстве',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: const Text(
-                      'Работает во всех браузерах и приложениях через локальный DNS-фильтр',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                    value: enabled,
-                    activeThumbColor: Colors.teal,
-                    onChanged: (val) => WebFilterService.updateFilterSettings(
-                      childId: widget.childId,
-                      enabled: val,
-                      mode: mode,
-                      blockAdult: blockAdult,
-                    ),
-                  ),
-                  if (enabled) ...[
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text(
-                        'Блокировать сайты 18+ и SafeSearch',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: const Text(
-                        'Отсекает взрослый контент, казино и включает безопасный поиск в Google/Яндекс/YouTube',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                      value: blockAdult,
-                      activeThumbColor: Colors.teal,
-                      onChanged: (val) => WebFilterService.updateFilterSettings(
-                        childId: widget.childId,
-                        enabled: enabled,
-                        mode: mode,
-                        blockAdult: val,
-                      ),
-                    ),
-                    const Divider(height: 20),
-                    const Text(
-                      'Режим фильтрации сайтов:',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 8),
-                    SegmentedButton<String>(
-                      segments: const [
-                        ButtonSegment(
-                          value: 'blacklist',
-                          label: Text(
-                            'Чёрный список',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ),
-                        ButtonSegment(
-                          value: 'whitelist',
-                          label: Text(
-                            'Только разрешённые',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      ],
-                      selected: {mode},
-                      onSelectionChanged: (newSet) =>
-                          WebFilterService.updateFilterSettings(
-                        childId: widget.childId,
-                        enabled: enabled,
-                        mode: newSet.first,
-                        blockAdult: blockAdult,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      mode == 'whitelist'
-                          ? 'Разрешённые сайты (остальные будут заблокированы):'
-                          : 'Заблокированные сайты (дополнительно к 18+):',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _domainController,
-                            keyboardType: TextInputType.url,
-                            decoration: InputDecoration(
-                              hintText: mode == 'whitelist'
-                                  ? 'Например: uchi.ru'
-                                  : 'Например: tiktok.com',
-                              isDense: true,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.teal.shade700,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 13,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: () async {
-                            final text = _domainController.text.trim();
-                            if (text.isEmpty) return;
-                            await WebFilterService.addDomain(
-                              childId: widget.childId,
-                              listType: activeListKey,
-                              rawDomain: text,
-                            );
-                            _domainController.clear();
-                          },
-                          child: const Text('Добавить'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    if (domains.isEmpty)
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade100,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          mode == 'whitelist'
-                              ? 'Список пуст — добавьте учебные и разрешённые сайты (например, uchi.ru, wikipedia.org).'
-                              : 'Дополнительных сайтов в чёрном списке пока нет.',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Colors.black54,
-                          ),
-                        ),
-                      )
-                    else
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: domains
-                            .map(
-                              (domain) => Chip(
-                                label: Text(domain),
-                                deleteIcon: const Icon(Icons.close, size: 16),
-                                onDeleted: () => WebFilterService.removeDomain(
-                                  childId: widget.childId,
-                                  listType: activeListKey,
-                                  domain: domain,
-                                ),
-                              ),
-                            )
-                            .toList(),
-                      ),
-                  ],
-                ],
-              ),
-            ),
-          );
-        },
-      );
-  }
 
   String _normalize(String value) =>
       value.toLowerCase().replaceAll('ё', 'е').trim();
@@ -642,7 +440,7 @@ class _ChildAppsScreenState extends State<ChildAppsScreen> {
     if (widget.webFilterOnly) {
       return Scaffold(
         appBar: AppBar(title: Text('Интернет: ${widget.childName}')),
-        body: _buildWebFilter(),
+        body: ChildWebFilterView(childId: widget.childId),
       );
     }
 

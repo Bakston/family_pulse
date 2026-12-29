@@ -566,7 +566,7 @@ class _ChildTasksScreenState extends State<ChildTasksScreen> {
             elevation: 0,
             iconTheme: IconThemeData(color: palette.textPrimary),
             title: Text(
-              'Задания и цели',
+              'Цели и задания',
               style: TextStyle(
                 color: palette.textPrimary,
                 fontWeight: FontWeight.bold,

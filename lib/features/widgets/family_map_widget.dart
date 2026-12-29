@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'soft_form.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/services/app_log_service.dart';
@@ -916,30 +917,9 @@ class FamilyMapWidgetState extends State<FamilyMapWidget> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          TextField(
+                          SoftField(
                             controller: titleController,
-                            decoration: InputDecoration(
-                              labelText: 'Название места',
-                              hintText: 'Например: Дом, Школа №12, Секция',
-                              filled: true,
-                              fillColor: const Color(0xFFF7F9FC),
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 12,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(
-                                  color: Colors.grey.shade300,
-                                ),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(
-                                  color: Colors.grey.shade200,
-                                ),
-                              ),
-                            ),
+                            hint: 'Название места: Дом, Школа, Секция',
                           ),
                           const SizedBox(height: 10),
                           Row(

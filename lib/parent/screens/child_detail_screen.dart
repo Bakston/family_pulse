@@ -11,6 +11,7 @@ import '../../core/services/exchange_service.dart';
 import '../../features/widgets/child_device_stats_card.dart';
 import '../../features/widgets/child_goal_actions.dart';
 import '../../features/widgets/child_goal_card.dart';
+import '../../features/widgets/soft_form.dart';
 import '../../features/widgets/child_location_folder_card.dart';
 import '../../features/widgets/child_screen_time_card.dart';
 import '../../features/widgets/family_map_widget.dart';
@@ -245,16 +246,12 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                         onChanged: (v) => setSheetState(() => enabled = v),
                       ),
                       const SizedBox(height: 8),
-                      TextField(
+                      const SoftLabel('Сколько искр давать за 1 звезду'),
+                      SoftField(
                         controller: rateController,
+                        hint: '2',
                         keyboardType: TextInputType.number,
                         onChanged: (_) => setSheetState(() {}),
-                        decoration: InputDecoration(
-                          labelText: 'Сколько искр давать за 1 звезду',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
                       ),
                       const SizedBox(height: 8),
                       Text(
@@ -741,7 +738,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                 ),
                 ChildOverviewTile(
                   icon: Icons.star_rounded,
-                  title: 'Задания и цели',
+                  title: 'Цели и задания',
                   subtitle: goal.target > 0
                       ? '${goal.current} из ${goal.target} ★'
                       : 'Цель не задана',

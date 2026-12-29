@@ -6,6 +6,7 @@ import '../../core/app_theme.dart';
 import '../../core/services/app_control_service.dart';
 import '../../core/services/family_chat_service.dart';
 import '../../features/widgets/soft_action_button.dart';
+import '../../features/widgets/soft_form.dart';
 import '../../features/widgets/soft_surface.dart';
 
 // Шторки экрана «Приложения»: категории, приложения, правила доступа.
@@ -53,34 +54,11 @@ String formatAccessRule(Map<dynamic, dynamic> rule) {
   return parts.join(' • ');
 }
 
-/// Единый вид всех шторок этого раздела.
-Future<T?> _openSheet<T>(BuildContext context, Widget child) {
-  return showModalBottomSheet<T>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    backgroundColor: AppTheme.softOf(context).background,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
-    builder: (sheetContext) => Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
-      ),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-        child: child,
-      ),
-    ),
-  );
-}
-
 Future<void> showAddCategorySheet(
   BuildContext context, {
   required DatabaseReference childRef,
 }) {
-  return _openSheet<void>(context, _AddCategorySheet(childRef: childRef));
+  return showSoftSheet<void>(context, _AddCategorySheet(childRef: childRef));
 }
 
 Future<void> showCategorySheet(
@@ -92,7 +70,7 @@ Future<void> showCategorySheet(
   required Map<dynamic, dynamic> data,
   required Map<dynamic, dynamic> appsMap,
 }) {
-  return _openSheet<void>(
+  return showSoftSheet<void>(
     context,
     _CategorySheet(
       childRef: childRef,
@@ -113,7 +91,7 @@ Future<void> showAppSheet(
   required Map<dynamic, dynamic> appData,
   required List allCategories,
 }) {
-  return _openSheet<void>(
+  return showSoftSheet<void>(
     context,
     _AppSheet(
       childRef: childRef,
@@ -127,172 +105,6 @@ Future<void> showAppSheet(
 }
 
 // ──────────────────────────── Общие элементы ────────────────────────────
-
-class _SheetTitle extends StatelessWidget {
-  final String title;
-  final String? subtitle;
-  final Widget? trailing;
-
-  const _SheetTitle(this.title, {this.subtitle, this.trailing});
-
-  @override
-  Widget build(BuildContext context) {
-    final soft = AppTheme.softOf(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: soft.textPrimary,
-                  ),
-                ),
-                if (subtitle != null)
-                  Text(
-                    subtitle!,
-                    style: TextStyle(fontSize: 12, color: soft.textSecondary),
-                  ),
-              ],
-            ),
-          ),
-          ?trailing,
-        ],
-      ),
-    );
-  }
-}
-
-class _Label extends StatelessWidget {
-  final String text;
-
-  const _Label(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    final soft = AppTheme.softOf(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 14, bottom: 8),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w700,
-          color: soft.textPrimary,
-        ),
-      ),
-    );
-  }
-}
-
-class _Field extends StatelessWidget {
-  final TextEditingController controller;
-  final String hint;
-  final String? suffix;
-  final bool autofocus;
-  final TextInputType? keyboardType;
-  final ValueChanged<String>? onChanged;
-
-  const _Field({
-    required this.controller,
-    required this.hint,
-    this.suffix,
-    this.autofocus = false,
-    this.keyboardType,
-    this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final soft = AppTheme.softOf(context);
-    return SoftInsetBox(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: TextField(
-        controller: controller,
-        autofocus: autofocus,
-        keyboardType: keyboardType,
-        onChanged: onChanged,
-        style: TextStyle(color: soft.textPrimary),
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: TextStyle(color: soft.textSecondary),
-          suffixText: suffix,
-          border: InputBorder.none,
-        ),
-      ),
-    );
-  }
-}
-
-class _Choice extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final double horizontal;
-
-  const _Choice({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.horizontal = 14,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SoftButton(
-      filled: selected,
-      onPressed: onTap,
-      padding: EdgeInsets.symmetric(horizontal: horizontal, vertical: 10),
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 12),
-      ),
-    );
-  }
-}
-
-class _SwitchRow extends StatelessWidget {
-  final String title;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  const _SwitchRow({
-    required this.title,
-    required this.value,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final soft = AppTheme.softOf(context);
-    return SoftSurface(
-      padding: const EdgeInsets.fromLTRB(16, 6, 10, 6),
-      radius: 16,
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: soft.textPrimary,
-              ),
-            ),
-          ),
-          Switch(value: value, onChanged: onChanged),
-        ],
-      ),
-    );
-  }
-}
 
 class _DaysPicker extends StatelessWidget {
   final Set<int> selected;
@@ -321,7 +133,7 @@ class _DaysPicker extends StatelessWidget {
             return Expanded(
               child: Padding(
                 padding: EdgeInsets.only(right: idx == 6 ? 0 : 6),
-                child: _Choice(
+                child: SoftChoice(
                   label: _dayLabels[idx],
                   horizontal: 0,
                   selected: selected.contains(day),
@@ -343,17 +155,17 @@ class _DaysPicker extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            _Choice(
+            SoftChoice(
               label: 'Будни',
               selected: _is([1, 2, 3, 4, 5]),
               onTap: () => _preset([1, 2, 3, 4, 5]),
             ),
-            _Choice(
+            SoftChoice(
               label: 'Выходные',
               selected: _is([6, 7]),
               onTap: () => _preset([6, 7]),
             ),
-            _Choice(
+            SoftChoice(
               label: 'Каждый день',
               selected: _is([1, 2, 3, 4, 5, 6, 7]),
               onTap: () => _preset([1, 2, 3, 4, 5, 6, 7]),
@@ -444,7 +256,7 @@ class _LimitPicker extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Field(
+        SoftField(
           controller: controller,
           hint: '0 — без лимита',
           suffix: 'мин',
@@ -456,7 +268,7 @@ class _LimitPicker extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [0, 30, 60, 120, 180].map((m) {
-            return _Choice(
+            return SoftChoice(
               label: m == 0
                   ? 'Без лимита'
                   : (m < 60 ? '$m мин' : '${m ~/ 60} ч'),
@@ -515,8 +327,8 @@ class _AddCategorySheetState extends State<_AddCategorySheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _SheetTitle('Новая категория'),
-        _Field(
+        const SoftSheetTitle('Новая категория'),
+        SoftField(
           controller: _name,
           hint: 'Например: Видео, Мессенджеры',
           autofocus: true,
@@ -570,7 +382,7 @@ class _CategorySheetState extends State<_CategorySheet> {
 
   Future<void> _editRule([int? index]) async {
     FocusScope.of(context).unfocus();
-    final result = await _openSheet<Map<String, dynamic>>(
+    final result = await showSoftSheet<Map<String, dynamic>>(
       context,
       _RuleSheet(
         rule: index == null ? null : _rules[index] as Map<dynamic, dynamic>,
@@ -587,11 +399,14 @@ class _CategorySheetState extends State<_CategorySheet> {
   }
 
   Future<void> _delete() async {
-    final confirmed = await _openSheet<bool>(
+    final confirmed = await confirmSoftSheet(
       context,
-      _ConfirmDeleteSheet(title: widget.title),
+      title: 'Удалить «${widget.title}»?',
+      message: 'Приложения из неё переместятся в категорию «Прочее».',
+      confirmLabel: 'Удалить',
+      danger: true,
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
 
     final updates = <String, dynamic>{};
     widget.appsMap.forEach((k, v) {
@@ -630,7 +445,7 @@ class _CategorySheetState extends State<_CategorySheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SheetTitle(
+        SoftSheetTitle(
           'Настройка категории',
           trailing: widget.isDefault
               ? null
@@ -643,15 +458,15 @@ class _CategorySheetState extends State<_CategorySheet> {
                   onPressed: _delete,
                 ),
         ),
-        _Field(controller: _title, hint: 'Название категории'),
+        SoftField(controller: _title, hint: 'Название категории'),
         const SizedBox(height: 12),
-        _SwitchRow(
+        SoftSwitchRow(
           title: 'Заблокировать категорию полностью',
           value: _isBlocked,
           onChanged: (v) => setState(() => _isBlocked = v),
         ),
         if (!_isBlocked) ...[
-          const _Label('Правила доступа'),
+          const SoftLabel('Правила доступа'),
           if (_rules.isEmpty)
             Text(
               'Правил нет — категория доступна в любое время без лимитов.',
@@ -707,37 +522,6 @@ class _CategorySheetState extends State<_CategorySheet> {
   }
 }
 
-class _ConfirmDeleteSheet extends StatelessWidget {
-  final String title;
-
-  const _ConfirmDeleteSheet({required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _SheetTitle(
-          'Удалить «$title»?',
-          subtitle: 'Приложения из неё переместятся в категорию «Прочее».',
-        ),
-        SoftActionButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text(
-            'Удалить',
-            style: TextStyle(color: AppTheme.errorColor),
-          ),
-        ),
-        const SizedBox(height: 10),
-        SoftActionButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Отмена'),
-        ),
-      ],
-    );
-  }
-}
-
 // ──────────────────────────── Правило доступа ────────────────────────────
 
 class _RuleSheet extends StatefulWidget {
@@ -780,10 +564,10 @@ class _RuleSheetState extends State<_RuleSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SheetTitle(widget.rule == null ? 'Новое правило' : 'Правило доступа'),
+        SoftSheetTitle(widget.rule == null ? 'Новое правило' : 'Правило доступа'),
         _DaysPicker(selected: _days, onChanged: () => setState(() {})),
         const SizedBox(height: 14),
-        _SwitchRow(
+        SoftSwitchRow(
           title: 'Ограничить по часам',
           value: _useTime,
           onChanged: (v) => setState(() => _useTime = v),
@@ -797,7 +581,7 @@ class _RuleSheetState extends State<_RuleSheet> {
             onEnd: (v) => setState(() => _end = v),
           ),
         ],
-        const _Label('Лимит времени в день'),
+        const SoftLabel('Лимит времени в день'),
         _LimitPicker(controller: _limit, onChanged: () => setState(() {})),
         const SizedBox(height: 20),
         SoftActionButton(
@@ -949,8 +733,8 @@ class _AppSheetState extends State<_AppSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SheetTitle(_appName, subtitle: '$packageName • Сегодня: $spent мин'),
-        const _Label('Разрешить прямо сейчас'),
+        SoftSheetTitle(_appName, subtitle: '$packageName • Сегодня: $spent мин'),
+        const SoftLabel('Разрешить прямо сейчас'),
         if (tempActive)
           SoftSurface(
             radius: 16,
@@ -983,7 +767,7 @@ class _AppSheetState extends State<_AppSheet> {
             runSpacing: 8,
             children: [
               ...[15, 30, 60].map(
-                (m) => _Choice(
+                (m) => SoftChoice(
                   label: '$m мин',
                   selected: false,
                   onTap: () {
@@ -991,7 +775,7 @@ class _AppSheetState extends State<_AppSheet> {
                   },
                 ),
               ),
-              _Choice(
+              SoftChoice(
                 label: 'Отклонить',
                 selected: false,
                 onTap: () {
@@ -1000,20 +784,20 @@ class _AppSheetState extends State<_AppSheet> {
               ),
             ],
           ),
-        const _Label('Категория'),
+        const SoftLabel('Категория'),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: widget.allCategories.map((cat) {
             final id = cat['id'].toString();
-            return _Choice(
+            return SoftChoice(
               label: cat['title'].toString(),
               selected: _category == id,
               onTap: () => setState(() => _category = id),
             );
           }).toList(),
         ),
-        const _Label('Постоянный доступ'),
+        const SoftLabel('Постоянный доступ'),
         Row(
           children: [
             for (final mode in const [
@@ -1023,7 +807,7 @@ class _AppSheetState extends State<_AppSheet> {
             ]) ...[
               if (mode.$1 != 'inherit') const SizedBox(width: 8),
               Expanded(
-                child: _Choice(
+                child: SoftChoice(
                   label: mode.$2,
                   horizontal: 4,
                   selected: _ruleMode == mode.$1,
@@ -1044,16 +828,16 @@ class _AppSheetState extends State<_AppSheet> {
         ),
         if (_ruleMode == 'custom') ...[
           const SizedBox(height: 14),
-          _SwitchRow(
+          SoftSwitchRow(
             title: 'Заблокировать это приложение',
             value: _isBlocked,
             onChanged: (v) => setState(() => _isBlocked = v),
           ),
           if (!_isBlocked) ...[
-            const _Label('Дни недели'),
+            const SoftLabel('Дни недели'),
             _DaysPicker(selected: _days, onChanged: () => setState(() {})),
             const SizedBox(height: 14),
-            _SwitchRow(
+            SoftSwitchRow(
               title: 'Ограничить по часам',
               value: _useTime,
               onChanged: (v) => setState(() => _useTime = v),
@@ -1067,7 +851,7 @@ class _AppSheetState extends State<_AppSheet> {
                 onEnd: (v) => setState(() => _end = v),
               ),
             ],
-            const _Label('Лимит времени в день'),
+            const SoftLabel('Лимит времени в день'),
             _LimitPicker(controller: _limit, onChanged: () => setState(() {})),
           ],
         ],

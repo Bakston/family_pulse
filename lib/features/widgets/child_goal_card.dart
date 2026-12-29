@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/app_theme.dart';
 import 'folder_card_shell.dart';
+import 'soft_action_button.dart';
+import 'soft_form.dart';
+import 'soft_surface.dart';
 
 class ChildGoalCard extends StatelessWidget {
   final String goalTitle;
@@ -63,36 +67,7 @@ class ChildGoalCard extends StatelessWidget {
         ? (currentPoints / targetPoints).clamp(0.0, 1.0)
         : 0.0;
 
-    if (flat) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Цели и задания',
-            style: Theme.of(context)
-                .textTheme
-                .titleLarge
-                ?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFBF5EA),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildBody(effectiveStatus, progress),
-                _buildNav(effectiveStatus),
-              ],
-            ),
-          ),
-        ],
-      );
-    }
+    if (flat) return _buildFlat(context, effectiveStatus, progress);
 
     return FolderCardShell(
       key: shellKey,
@@ -107,6 +82,147 @@ class ChildGoalCard extends StatelessWidget {
       body: _buildBody(effectiveStatus, progress),
       footer: _buildFooter(),
       nav: _buildNav(effectiveStatus),
+    );
+  }
+
+  /// Вид для нижнего листа в общем стиле приложения.
+  Widget _buildFlat(BuildContext context, String status, double progress) {
+    final soft = AppTheme.softOf(context);
+    final hasGoal = goalTitle.isNotEmpty &&
+        (status == 'pending' || status == 'active' || status == 'review');
+
+    final (String statusText, Color statusColor) = switch (status) {
+      'pending' => ('Ждёт подтверждения', AppTheme.warningColor),
+      'review' => ('Выполнено', AppTheme.successColor),
+      _ => ('Выполняется', soft.accent),
+    };
+
+    Widget action(String label, VoidCallback onPressed, {Color? color}) {
+      return Expanded(
+        child: SoftActionButton(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+          onPressed: onPressed,
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: color),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SoftSheetTitle('Цели и задания', subtitle: 'Баланс: $currentPoints ★'),
+        SoftSurface(
+          padding: const EdgeInsets.all(16),
+          child: !hasGoal
+              ? Text(
+                  'Активной цели нет. Ребёнок может предложить цель, или задайте её сами.',
+                  style: TextStyle(fontSize: 13, color: soft.textSecondary),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      statusText,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: statusColor,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      goalTitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: soft.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    if (status != 'pending') ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 8,
+                          backgroundColor: soft.panelSurface,
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(statusColor),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                    Text(
+                      status == 'pending'
+                          ? 'Стоимость: $targetPoints ★'
+                          : '$currentPoints из $targetPoints ★ (${(progress * 100).round()}%)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: soft.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+        const SizedBox(height: 16),
+        if (!hasGoal)
+          SoftActionButton(
+            variant: SoftActionButtonVariant.primary,
+            onPressed: onEditGoal,
+            child: const Text('Задать цель'),
+          )
+        else
+          Row(
+            children: [
+              action('Изменить', onEditGoal),
+              const SizedBox(width: 8),
+              if (status == 'pending')
+                action('Принять', onApproveGoal,
+                    color: AppTheme.successColor)
+              else
+                action(
+                  status == 'review' ? 'Подтвердить' : 'Закончить',
+                  onFinishGoalEarly,
+                  color: AppTheme.successColor,
+                ),
+              const SizedBox(width: 8),
+              action('Отклонить', onRejectGoal, color: AppTheme.errorColor),
+            ],
+          ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: SoftActionButton(
+                onPressed: onOpenTasksPressed,
+                child: Text(
+                  pendingActionsCount > 0
+                      ? 'Задания ($activeTasksCount) • $pendingActionsCount новых'
+                      : 'Задания ($activeTasksCount)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: SoftActionButton(
+                onPressed: onOpenHistoryPressed,
+                child: const Text('История', style: TextStyle(fontSize: 12)),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 

@@ -2,8 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/app_theme.dart';
 import '../../core/services/daily_tasks_service.dart';
 import '../../core/services/family_chat_service.dart';
+import '../../features/widgets/soft_action_button.dart';
+import '../../features/widgets/soft_form.dart';
+import '../../features/widgets/soft_surface.dart';
 
 class ChildTasksManagementScreen extends StatefulWidget {
   final String childId;
@@ -84,270 +88,99 @@ class _ChildTasksManagementScreenState
     }
   }
 
-  void _showTaskFormDialog({
+  Future<void> _showTaskForm({
     String? existingTaskKey,
     String? initialTitle,
     int initialPoints = 250,
     bool initialIsDaily = false,
     int initialPenaltyPoints = 100,
     String? requestKeyToClose,
-  }) {
+  }) async {
     final isEditing = existingTaskKey != null;
-    final titleController = TextEditingController(text: initialTitle ?? '');
-    final pointsController = TextEditingController(
-      text: initialPoints.toString(),
+    final result = await showSoftSheet<
+        ({String title, int points, bool isDaily, int penalty})>(
+      context,
+      _TaskFormSheet(
+        isEditing: isEditing,
+        title: initialTitle ?? '',
+        points: initialPoints,
+        isDaily: initialIsDaily,
+        penalty: initialPenaltyPoints,
+      ),
     );
-    final penaltyController = TextEditingController(
-      text: initialPenaltyPoints.toString(),
+    if (result == null) return;
+
+    final title = result.title;
+    final points = result.points;
+    final isDaily = result.isDaily;
+    final penalty = result.penalty;
+
+    final todayKey = DailyTasksService.buildDateKey(
+      DateTime.now(),
     );
-    bool isDaily = initialIsDaily;
 
-    showDialog(
-      context: context,
-      builder:
-          (dialogContext) => StatefulBuilder(
-            builder:
-                (builderContext, setDialogState) => AlertDialog(
-                  insetPadding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 24,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  title: Row(
-                    children: [
-                      Icon(
-                        isEditing
-                            ? Icons.edit_note_rounded
-                            : Icons.add_task_rounded,
-                        color: Colors.blue,
-                        size: 26,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          isEditing
-                              ? 'Редактировать задание'
-                              : 'Новое задание ребёнку',
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  content: SizedBox(
-                    width: MediaQuery.of(context).size.width,
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          TextField(
-                            controller: titleController,
-                            autofocus: true,
-                            decoration: InputDecoration(
-                              labelText: 'Описание задания',
-                              hintText: 'Например: Заправить кровать',
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: pointsController,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              labelText: 'Награда за выполнение',
-                              suffixText: 'Б',
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            children:
-                                [100, 250, 500, 1000]
-                                    .map(
-                                      (preset) => ActionChip(
-                                        label: Text('+$preset Б'),
-                                        onPressed: () {
-                                          pointsController.text =
-                                              preset.toString();
-                                        },
-                                      ),
-                                    )
-                                    .toList(),
-                          ),
-                          const Divider(height: 22),
+    if (isEditing) {
+      await _childRef
+          .child('tasks/$existingTaskKey')
+          .update({
+            'title': title,
+            'points': points,
+            'isDaily': isDaily,
+            'penaltyPoints': penalty,
+            if (isDaily) 'activeDate': todayKey,
+            'updatedAt': ServerValue.timestamp,
+          });
+    } else {
+      final newTaskRef = _childRef.child('tasks').push();
+      final newTaskId = newTaskRef.key ?? '';
 
-                          // Переключатель ежедневного повторяющегося задания
-                          SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text(
-                              'Повторять каждый день',
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            subtitle: const Text(
-                              'Задание обновляется каждые сутки автоматически',
-                              style: TextStyle(fontSize: 12),
-                            ),
-                            value: isDaily,
-                            activeThumbColor: Colors.deepPurple,
-                            onChanged: (val) {
-                              setDialogState(() => isDaily = val);
-                            },
-                          ),
+      await newTaskRef.set({
+        'title': title,
+        'points': points,
+        'isDaily': isDaily,
+        'penaltyPoints': penalty,
+        'activeDate': todayKey,
+        'status': 'available',
+        'createdAt': ServerValue.timestamp,
+      });
 
-                          if (isDaily) ...[
-                            const SizedBox(height: 8),
-                            TextField(
-                              controller: penaltyController,
-                              keyboardType: TextInputType.number,
-                              decoration: InputDecoration(
-                                labelText:
-                                    'Штраф, если не выполнено до конца дня',
-                                prefixText: '-',
-                                suffixText: 'Б',
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              children:
-                                  [0, 50, 100, 250]
-                                      .map(
-                                        (preset) => ActionChip(
-                                          label: Text(
-                                            preset == 0
-                                                ? 'Без штрафа'
-                                                : '-$preset Б',
-                                          ),
-                                          onPressed: () {
-                                            penaltyController.text =
-                                                preset.toString();
-                                          },
-                                        ),
-                                      )
-                                      .toList(),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(dialogContext),
-                      child: const Text('Отмена'),
-                    ),
-                    ElevatedButton(
-                      onPressed: () async {
-                        final title = titleController.text.trim();
-                        final points =
-                            int.tryParse(pointsController.text.trim()) ?? 0;
-                        final penalty =
-                            isDaily
-                                ? (int.tryParse(
-                                          penaltyController.text.trim(),
-                                        ) ??
-                                        0)
-                                    .clamp(0, 100000)
-                                : 0;
-                        if (title.isEmpty || points <= 0) return;
+      if (newTaskId.isNotEmpty) {
+        final dailyLabel =
+            isDaily
+                ? (penalty > 0
+                    ? ' (ежедневно, штраф -$penalty ★)'
+                    : ' (ежедневно)')
+                : '';
+        await _publishParentSystemEvent(
+          (actor) =>
+              '📋 $actor добавил(а) задание для ${widget.childName}: «$title» (+$points ★)$dailyLabel',
+          action: {
+            'kind': 'accept_task',
+            'childId': widget.childId,
+            'taskId': newTaskId,
+            'buttonLabel': 'Принять задание',
+            'isCompleted': false,
+          },
+        );
+      }
+    }
 
-                        final todayKey = DailyTasksService.buildDateKey(
-                          DateTime.now(),
-                        );
+    if (requestKeyToClose != null) {
+      await _childRef
+          .child('taskRequests/$requestKeyToClose')
+          .update({'status': 'accepted'});
+    }
 
-                        if (isEditing) {
-                          await _childRef
-                              .child('tasks/$existingTaskKey')
-                              .update({
-                                'title': title,
-                                'points': points,
-                                'isDaily': isDaily,
-                                'penaltyPoints': penalty,
-                                if (isDaily) 'activeDate': todayKey,
-                                'updatedAt': ServerValue.timestamp,
-                              });
-                        } else {
-                          final newTaskRef = _childRef.child('tasks').push();
-                          final newTaskId = newTaskRef.key ?? '';
-
-                          await newTaskRef.set({
-                            'title': title,
-                            'points': points,
-                            'isDaily': isDaily,
-                            'penaltyPoints': penalty,
-                            'activeDate': todayKey,
-                            'status': 'available',
-                            'createdAt': ServerValue.timestamp,
-                          });
-
-                          if (newTaskId.isNotEmpty) {
-                            final dailyLabel =
-                                isDaily
-                                    ? (penalty > 0
-                                        ? ' (ежедневно, штраф -$penalty Б)'
-                                        : ' (ежедневно)')
-                                    : '';
-                            await _publishParentSystemEvent(
-                              (actor) =>
-                                  '📋 $actor добавил(а) задание для ${widget.childName}: «$title» (+$points Б)$dailyLabel',
-                              action: {
-                                'kind': 'accept_task',
-                                'childId': widget.childId,
-                                'taskId': newTaskId,
-                                'buttonLabel': 'Принять задание',
-                                'isCompleted': false,
-                              },
-                            );
-                          }
-                        }
-
-                        if (requestKeyToClose != null) {
-                          await _childRef
-                              .child('taskRequests/$requestKeyToClose')
-                              .update({'status': 'accepted'});
-                        }
-
-                        if (dialogContext.mounted) {
-                          Navigator.pop(dialogContext);
-                        }
-                        if (!mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              isEditing
-                                  ? 'Задание «$title» обновлено'
-                                  : 'Задание «$title» (+$points Б) добавлено',
-                            ),
-                            backgroundColor: Colors.green,
-                          ),
-                        );
-                      },
-                      child: Text(isEditing ? 'Сохранить' : 'Добавить'),
-                    ),
-                  ],
-                ),
-          ),
-    ).whenComplete(() {
-      titleController.dispose();
-      pointsController.dispose();
-      penaltyController.dispose();
-    });
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          isEditing
+              ? 'Задание «$title» обновлено'
+              : 'Задание «$title» (+$points ★) добавлено',
+        ),
+      ),
+    );
   }
 
   /// Подтвердить выполнение задания -> начислить баллы + записать в историю + отправить событие в чат
@@ -370,14 +203,13 @@ class _ChildTasksManagementScreenState
 
     await _publishParentSystemEvent(
       (actor) =>
-          '🏆 $actor подтвердил(а) задание «$title» для ${widget.childName} (+$points Б)',
+          '🏆 $actor подтвердил(а) задание «$title» для ${widget.childName} (+$points ★)',
     );
 
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Выполнение «$title» подтверждено (+$points Б)'),
-        backgroundColor: Colors.green,
+        content: Text('Выполнение «$title» подтверждено (+$points ★)'),
       ),
     );
   }
@@ -390,41 +222,41 @@ class _ChildTasksManagementScreenState
     bool isDaily = false,
     int penaltyPoints = 0,
   }) async {
-    final action = await showDialog<String>(
-      context: context,
-      builder:
-          (dialogContext) => AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
+    final action = await showSoftSheet<String>(
+      context,
+      Builder(
+        builder: (sheetContext) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SoftSheetTitle(
+              'Отклонить выполнение?',
+              subtitle: penaltyPoints > 0
+                  ? 'Задание «$title» можно вернуть на доработку или закрыть как невыполненное со штрафом -$penaltyPoints ★.'
+                  : 'Задание «$title» можно вернуть на доработку или закрыть как невыполненное.',
             ),
-            title: const Text('Отклонить выполнение?'),
-            content: Text(
-              penaltyPoints > 0
-                  ? 'Вы можете вернуть задание «$title» на доработку или закрыть как невыполненное со штрафом -$penaltyPoints Б.'
-                  : 'Вы можете вернуть задание «$title» на доработку ребёнку или закрыть его как невыполненное.',
+            SoftActionButton(
+              variant: SoftActionButtonVariant.primary,
+              onPressed: () => Navigator.pop(sheetContext, 'rework'),
+              child: const Text('На доработку'),
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Отмена'),
+            const SizedBox(height: 10),
+            SoftActionButton(
+              onPressed: () => Navigator.pop(sheetContext, 'failed'),
+              child: Text(
+                penaltyPoints > 0
+                    ? 'Не выполнено (-$penaltyPoints ★)'
+                    : 'Не выполнено',
+                style: const TextStyle(color: AppTheme.errorColor),
               ),
-              OutlinedButton(
-                onPressed: () => Navigator.pop(dialogContext, 'rework'),
-                child: const Text('На доработку'),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.redAccent,
-                ),
-                onPressed: () => Navigator.pop(dialogContext, 'failed'),
-                child: Text(
-                  penaltyPoints > 0
-                      ? 'Не выполнено (-$penaltyPoints Б)'
-                      : 'Не выполнено',
-                ),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 10),
+            SoftActionButton(
+              onPressed: () => Navigator.pop(sheetContext),
+              child: const Text('Отмена'),
+            ),
+          ],
+        ),
+      ),
     );
 
     if (action == null) return;
@@ -473,7 +305,7 @@ class _ChildTasksManagementScreenState
       }
 
       final penaltyMsg =
-          appliedPenalty > 0 ? ' (штраф -$appliedPenalty Б)' : '';
+          appliedPenalty > 0 ? ' (штраф -$appliedPenalty ★)' : '';
       await _publishParentSystemEvent(
         (actor) =>
             '❌ $actor закрыл(а) задание «$title» как невыполненное$penaltyMsg',
@@ -484,10 +316,9 @@ class _ChildTasksManagementScreenState
         SnackBar(
           content: Text(
             appliedPenalty > 0
-                ? 'Задание закрыто как невыполненное (-$appliedPenalty Б)'
+                ? 'Задание закрыто как невыполненное (-$appliedPenalty ★)'
                 : 'Задание «$title» отмечено как невыполненное',
           ),
-          backgroundColor: Colors.orange,
         ),
       );
     }
@@ -495,6 +326,17 @@ class _ChildTasksManagementScreenState
 
   Future<void> _deleteTask(String taskKey) async {
     await _childRef.child('tasks/$taskKey').remove();
+  }
+
+  Future<void> _confirmDeleteTask(String taskKey, String title) async {
+    final confirmed = await confirmSoftSheet(
+      context,
+      title: 'Удалить задание?',
+      message: '«$title» пропадёт из списка ребёнка.',
+      confirmLabel: 'Удалить',
+      danger: true,
+    );
+    if (confirmed) await _deleteTask(taskKey);
   }
 
   Future<void> _dismissTaskRequest(String requestKey) async {
@@ -505,43 +347,9 @@ class _ChildTasksManagementScreenState
 
   @override
   Widget build(BuildContext context) {
+    final soft = AppTheme.softOf(context);
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 0.5,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Задания: ${widget.childName}',
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-            ),
-            const Text(
-              'Управление и проверка выполнения',
-              style: TextStyle(fontSize: 12, color: Colors.black54),
-            ),
-          ],
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.blue.shade700,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onPressed: () => _showTaskFormDialog(),
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('Добавить'),
-            ),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: Text('Задания: ${widget.childName}')),
       body: StreamBuilder<DatabaseEvent>(
         stream: _childRef.onValue,
         builder: (context, snapshot) {
@@ -604,345 +412,399 @@ class _ChildTasksManagementScreenState
             );
           }
 
+          Widget section(String text) => Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 10),
+                child: Text(
+                  text,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: soft.textPrimary,
+                  ),
+                ),
+              );
+
+          Widget hint(String text) => Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Text(
+                  text,
+                  style: TextStyle(fontSize: 13, color: soft.textSecondary),
+                ),
+              );
+
+          Widget iconButton(
+            String tooltip,
+            IconData icon,
+            VoidCallback onPressed,
+          ) {
+            return IconButton(
+              tooltip: tooltip,
+              icon: Icon(icon, size: 20, color: soft.textSecondary),
+              onPressed: onPressed,
+            );
+          }
+
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
               // Запросы от ребёнка
               if (pendingRequests.isNotEmpty) ...[
-                const Text(
-                  'Запросы заданий от ребёнка',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.deepOrange,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                ...pendingRequests.map(
-                  (req) => Card(
-                    color: Colors.orange.shade50,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      side: BorderSide(color: Colors.orange.shade200),
-                    ),
-                    child: ListTile(
-                      leading: const Icon(
-                        Icons.campaign_rounded,
-                        color: Colors.deepOrange,
-                      ),
-                      title: Text(
-                        req['note'] as String,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
+                section('Запросы заданий от ребёнка'),
+                for (final req in pendingRequests)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: SoftSurface(
+                      radius: 16,
+                      borderColor: AppTheme.warningColor,
+                      padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+                      child: Row(
                         children: [
-                          IconButton(
-                            icon: const Icon(Icons.close, color: Colors.grey),
-                            onPressed:
-                                () => _dismissTaskRequest(req['key'] as String),
-                          ),
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.deepOrange,
-                              foregroundColor: Colors.white,
+                          Expanded(
+                            child: Text(
+                              req['note'] as String,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: soft.textPrimary,
+                              ),
                             ),
-                            onPressed:
-                                () => _showTaskFormDialog(
-                                  initialTitle: req['note'] as String,
-                                  requestKeyToClose: req['key'] as String,
-                                ),
+                          ),
+                          iconButton(
+                            'Отклонить запрос',
+                            Icons.close_rounded,
+                            () => _dismissTaskRequest(req['key'] as String),
+                          ),
+                          SoftButton(
+                            filled: true,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                            onPressed: () => _showTaskForm(
+                              initialTitle: req['note'] as String,
+                              requestKeyToClose: req['key'] as String,
+                            ),
                             child: const Text('Дать'),
                           ),
                         ],
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
               ],
 
-              // ТЕКУЩИЕ ЗАДАНИЯ
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Текущие задания (${currentTasks.length})',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (currentTasks.isEmpty)
-                Card(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text(
-                      'Активных заданий сейчас нет. Нажмите «+ Добавить» сверху, чтобы создать новое.',
-                      style: TextStyle(color: Colors.black54),
-                    ),
-                  ),
-                )
-              else
-                ...currentTasks.map((task) {
-                  final key = task['key'] as String;
-                  final title = task['title'] as String;
-                  final points = task['points'] as int;
-                  final bool isDaily = task['isDaily'] as bool;
-                  final int penaltyPoints = task['penaltyPoints'] as int;
-                  final status = task['status'] as String;
+              // Текущие задания
+              section('Текущие задания (${currentTasks.length})'),
+              if (currentTasks.isEmpty) hint('Активных заданий сейчас нет.'),
+              ...currentTasks.map((task) {
+                final key = task['key'] as String;
+                final title = task['title'] as String;
+                final points = task['points'] as int;
+                final isDaily = task['isDaily'] as bool;
+                final penaltyPoints = task['penaltyPoints'] as int;
+                final status = task['status'] as String;
 
-                  final bool isReview = status == 'review';
-                  final String statusText =
-                      isReview
-                          ? 'Ожидает подтверждения'
-                          : (status == 'in_progress'
-                              ? 'Выполняется ребёнком'
-                              : 'Назначено');
-                  final Color statusColor =
-                      isReview
-                          ? Colors.deepOrange
-                          : (status == 'in_progress'
-                              ? Colors.blue
-                              : Colors.grey);
+                final isReview = status == 'review';
+                final statusText = isReview
+                    ? 'Ожидает подтверждения'
+                    : (status == 'in_progress'
+                        ? 'Выполняется ребёнком'
+                        : 'Назначено');
 
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    color: isReview ? Colors.amber.shade50 : Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side:
-                          isReview
-                              ? BorderSide(
-                                color: Colors.amber.shade600,
-                                width: 1.3,
-                              )
-                              : BorderSide.none,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  title,
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black87,
-                                  ),
-                                ),
-                              ),
-                              IconButton(
-                                tooltip: 'Редактировать',
-                                icon: const Icon(
-                                  Icons.edit_outlined,
-                                  color: Colors.blueGrey,
-                                  size: 20,
-                                ),
-                                onPressed:
-                                    () => _showTaskFormDialog(
-                                      existingTaskKey: key,
-                                      initialTitle: title,
-                                      initialPoints: points,
-                                      initialIsDaily: isDaily,
-                                      initialPenaltyPoints:
-                                          penaltyPoints > 0
-                                              ? penaltyPoints
-                                              : 100,
-                                    ),
-                              ),
-                              IconButton(
-                                tooltip: 'Удалить',
-                                icon: const Icon(
-                                  Icons.delete_outline,
-                                  color: Colors.redAccent,
-                                  size: 20,
-                                ),
-                                onPressed: () => _deleteTask(key),
-                              ),
-                            ],
-                          ),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                '+$points Б',
+                final details = [
+                  '+$points ★',
+                  if (isDaily) 'каждый день',
+                  if (isDaily && penaltyPoints > 0) 'штраф -$penaltyPoints ★',
+                ].join(' • ');
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: SoftSurface(
+                    radius: 18,
+                    borderColor: isReview ? AppTheme.warningColor : null,
+                    padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                title,
                                 style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.blue.shade700,
-                                  fontSize: 13,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: soft.textPrimary,
                                 ),
                               ),
-                              if (isDaily)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.deepPurple.shade50,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    penaltyPoints > 0
-                                        ? '🔁 Каждый день • штраф -$penaltyPoints Б'
-                                        : '🔁 Каждый день',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.deepPurple.shade700,
-                                    ),
-                                  ),
-                                ),
-                              Text(
-                                '• $statusText',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: statusColor,
-                                  fontSize: 12,
-                                ),
+                            ),
+                            iconButton(
+                              'Редактировать',
+                              Icons.edit_outlined,
+                              () => _showTaskForm(
+                                existingTaskKey: key,
+                                initialTitle: title,
+                                initialPoints: points,
+                                initialIsDaily: isDaily,
+                                initialPenaltyPoints:
+                                    penaltyPoints > 0 ? penaltyPoints : 100,
                               ),
-                            ],
+                            ),
+                            iconButton(
+                              'Удалить',
+                              Icons.delete_outline_rounded,
+                              () => _confirmDeleteTask(key, title),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          details,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: soft.accent,
                           ),
-                          if (isReview) ...[
-                            const SizedBox(height: 10),
-                            Row(
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          statusText,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: isReview
+                                ? AppTheme.warningColor
+                                : soft.textSecondary,
+                          ),
+                        ),
+                        if (isReview) ...[
+                          const SizedBox(height: 12),
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: Row(
                               children: [
                                 Expanded(
-                                  child: ElevatedButton.icon(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: Colors.green,
-                                      foregroundColor: Colors.white,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                    ),
-                                    onPressed:
-                                        () => _approveTask(key, title, points),
-                                    icon: const Icon(Icons.check, size: 18),
-                                    label: const Text('Подтвердить'),
+                                  child: SoftActionButton(
+                                    variant: SoftActionButtonVariant.primary,
+                                    onPressed: () =>
+                                        _approveTask(key, title, points),
+                                    child: const Text('Подтвердить'),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: 10),
                                 Expanded(
-                                  child: OutlinedButton.icon(
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: Colors.redAccent,
-                                      side: const BorderSide(
-                                        color: Colors.redAccent,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
+                                  child: SoftActionButton(
+                                    onPressed: () => _rejectTask(
+                                      key,
+                                      title,
+                                      points,
+                                      isDaily: isDaily,
+                                      penaltyPoints: penaltyPoints,
                                     ),
-                                    onPressed:
-                                        () => _rejectTask(
-                                          key,
-                                          title,
-                                          points,
-                                          isDaily: isDaily,
-                                          penaltyPoints: penaltyPoints,
-                                        ),
-                                    icon: const Icon(Icons.close, size: 18),
-                                    label: const Text('Отклонить'),
+                                    child: const Text('Отклонить'),
                                   ),
                                 ),
                               ],
                             ),
-                          ],
+                          ),
                         ],
-                      ),
+                      ],
                     ),
-                  );
-                }),
-
+                  ),
+                );
+              }),
+              SoftActionButton(
+                onPressed: () => _showTaskForm(),
+                child: const Text('Добавить задание'),
+              ),
               const SizedBox(height: 16),
 
-              // ВЫПОЛНЕННЫЕ ЗАДАНИЯ
-              Text(
-                'Выполненные задания (${completedTasks.length})',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
-                ),
-              ),
-              const SizedBox(height: 8),
+              // Выполненные задания
+              section('Выполненные задания (${completedTasks.length})'),
               if (completedTasks.isEmpty)
-                Card(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text(
-                      'Выполненных заданий в текущем списке пока нет',
-                      style: TextStyle(color: Colors.black54),
-                    ),
-                  ),
-                )
-              else
-                ...completedTasks.map((task) {
-                  final key = task['key'] as String;
-                  final title = task['title'] as String;
-                  final points = task['points'] as int;
-                  final bool isDaily = task['isDaily'] as bool;
-                  final dateStr = _formatDateTime(task['approvedAt']);
+                hint('Выполненных заданий в текущем списке пока нет.'),
+              ...completedTasks.map((task) {
+                final key = task['key'] as String;
+                final title = task['title'] as String;
+                final points = task['points'] as int;
+                final isDaily = task['isDaily'] as bool;
+                final dateStr = _formatDateTime(task['approvedAt']);
 
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    color: Colors.white.withValues(alpha: 0.85),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: ListTile(
-                      leading: const Icon(
-                        Icons.check_circle_rounded,
-                        color: Colors.green,
-                      ),
-                      title: Text(
-                        isDaily ? '$title 🔁' : title,
-                        style: const TextStyle(
-                          decoration: TextDecoration.lineThrough,
-                          color: Colors.black87,
-                          fontWeight: FontWeight.w600,
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: SoftSurface(
+                    radius: 16,
+                    padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.check_circle_rounded,
+                          color: AppTheme.successColor,
                         ),
-                      ),
-                      subtitle: Text(
-                        dateStr.isNotEmpty
-                            ? '+$points Б • Выполнено $dateStr'
-                            : '+$points Б',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      trailing: IconButton(
-                        tooltip: 'Удалить из списка',
-                        icon: const Icon(
-                          Icons.delete_outline,
-                          color: Colors.black45,
-                          size: 20,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: soft.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                [
+                                  '+$points ★',
+                                  if (isDaily) 'каждый день',
+                                  if (dateStr.isNotEmpty) dateStr,
+                                ].join(' • '),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: soft.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        onPressed: () => _deleteTask(key),
-                      ),
+                        iconButton(
+                          'Удалить из списка',
+                          Icons.delete_outline_rounded,
+                          () => _deleteTask(key),
+                        ),
+                      ],
                     ),
-                  );
-                }),
+                  ),
+                );
+              }),
             ],
           );
         },
       ),
+    );
+  }
+}
+
+class _TaskFormSheet extends StatefulWidget {
+  final bool isEditing;
+  final String title;
+  final int points;
+  final bool isDaily;
+  final int penalty;
+
+  const _TaskFormSheet({
+    required this.isEditing,
+    required this.title,
+    required this.points,
+    required this.isDaily,
+    required this.penalty,
+  });
+
+  @override
+  State<_TaskFormSheet> createState() => _TaskFormSheetState();
+}
+
+class _TaskFormSheetState extends State<_TaskFormSheet> {
+  late final TextEditingController _title =
+      TextEditingController(text: widget.title);
+  late final TextEditingController _points =
+      TextEditingController(text: '${widget.points}');
+  late final TextEditingController _penalty =
+      TextEditingController(text: '${widget.penalty}');
+  late bool _isDaily = widget.isDaily;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _points.dispose();
+    _penalty.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final title = _title.text.trim();
+    final points = int.tryParse(_points.text.trim()) ?? 0;
+    if (title.isEmpty || points <= 0) return;
+    final penalty = _isDaily
+        ? (int.tryParse(_penalty.text.trim()) ?? 0).clamp(0, 100000)
+        : 0;
+    Navigator.pop(context, (
+      title: title,
+      points: points,
+      isDaily: _isDaily,
+      penalty: penalty,
+    ));
+  }
+
+  Widget _presets(
+    TextEditingController controller,
+    List<int> values,
+    String Function(int) label,
+  ) {
+    final current = int.tryParse(controller.text.trim());
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final value in values)
+          SoftChoice(
+            label: label(value),
+            selected: current == value,
+            onTap: () => setState(() => controller.text = '$value'),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SoftSheetTitle(
+          widget.isEditing ? 'Задание' : 'Новое задание',
+        ),
+        SoftField(
+          controller: _title,
+          hint: 'Например: Заправить кровать',
+          autofocus: !widget.isEditing,
+        ),
+        const SoftLabel('Награда за выполнение'),
+        SoftField(
+          controller: _points,
+          hint: '250',
+          suffix: '★',
+          keyboardType: TextInputType.number,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 10),
+        _presets(_points, const [100, 250, 500, 1000], (v) => '+$v ★'),
+        const SizedBox(height: 14),
+        SoftSwitchRow(
+          title: 'Повторять каждый день',
+          subtitle: 'Задание обновляется каждые сутки',
+          value: _isDaily,
+          onChanged: (v) => setState(() => _isDaily = v),
+        ),
+        if (_isDaily) ...[
+          const SoftLabel('Штраф, если не выполнено за день'),
+          SoftField(
+            controller: _penalty,
+            hint: '0',
+            suffix: '★',
+            keyboardType: TextInputType.number,
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 10),
+          _presets(
+            _penalty,
+            const [0, 50, 100, 250],
+            (v) => v == 0 ? 'Без штрафа' : '-$v ★',
+          ),
+        ],
+        const SizedBox(height: 20),
+        SoftActionButton(
+          variant: SoftActionButtonVariant.primary,
+          onPressed: _submit,
+          child: Text(widget.isEditing ? 'Сохранить' : 'Добавить'),
+        ),
+      ],
     );
   }
 }

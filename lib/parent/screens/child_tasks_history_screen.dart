@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:firebase_database/firebase_database.dart';
+import '../../core/app_theme.dart';
 import '../../features/widgets/family_calendar_widget.dart';
+import '../../features/widgets/soft_form.dart';
+import '../../features/widgets/soft_surface.dart';
 
 class ChildTasksHistoryScreen extends StatefulWidget {
   final String childId;
@@ -56,39 +59,23 @@ class _ChildTasksHistoryScreenState extends State<ChildTasksHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final soft = AppTheme.softOf(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 0.5,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'История: ${widget.childName}',
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-            ),
-            Text(
-              _selectedDate != null
-                  ? 'За дату: ${_formatShortDate(_selectedDate!)}'
-                  : 'Архив выполненных заданий, пропусков и штрафов',
-              style: const TextStyle(fontSize: 12, color: Colors.black54),
-            ),
-          ],
-        ),
+        title: Text('История: ${widget.childName}'),
         actions: [
           if (_selectedDate != null)
             IconButton(
               tooltip: 'Сбросить дату',
-              icon: const Icon(Icons.filter_alt_off_rounded, color: Colors.redAccent),
+              icon: const Icon(Icons.filter_alt_off_rounded),
               onPressed: () => setState(() => _selectedDate = null),
             ),
           IconButton(
             tooltip: 'Выбрать дату в календаре',
             icon: Icon(
               Icons.calendar_month_rounded,
-              color: _selectedDate != null ? Colors.blue.shade700 : Colors.indigo,
+              color: _selectedDate != null ? soft.accent : null,
             ),
             onPressed: _pickFilterDate,
           ),
@@ -97,46 +84,40 @@ class _ChildTasksHistoryScreenState extends State<ChildTasksHistoryScreen> {
       body: Column(
         children: [
           // Фильтры
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  ChoiceChip(
-                    label: const Text('Все'),
-                    selected: _filter == 'all',
-                    onSelected: (_) => setState(() => _filter = 'all'),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+            child: Row(
+              children: [
+                for (final filter in const [
+                  ('all', 'Все'),
+                  ('completed', 'Выполнено'),
+                  ('failed', 'Не выполнено'),
+                  ('penalty', 'Штрафы'),
+                ]) ...[
+                  SoftChoice(
+                    label: filter.$2,
+                    selected: _filter == filter.$1,
+                    onTap: () => setState(() => _filter = filter.$1),
                   ),
                   const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('Выполнено'),
-                    selected: _filter == 'completed',
-                    onSelected: (_) => setState(() => _filter = 'completed'),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('Не выполнено'),
-                    selected: _filter == 'failed',
-                    onSelected: (_) => setState(() => _filter = 'failed'),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('Штрафы'),
-                    selected: _filter == 'penalty',
-                    onSelected: (_) => setState(() => _filter = 'penalty'),
-                  ),
                 ],
-              ),
+              ],
             ),
           ),
-
+          if (_selectedDate != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'За дату: ${_formatShortDate(_selectedDate!)}',
+                style: TextStyle(fontSize: 12, color: soft.textSecondary),
+              ),
+            ),
           Expanded(
             child: StreamBuilder<DatabaseEvent>(
               stream: _historyRef.onValue,
               builder: (context, snapshot) {
-                final List items = [];
+                final List<Map<String, dynamic>> items = [];
 
                 if (snapshot.hasData &&
                     snapshot.data!.snapshot.value != null) {
@@ -195,55 +176,46 @@ class _ChildTasksHistoryScreenState extends State<ChildTasksHistoryScreen> {
                 if (items.isEmpty) {
                   return Center(
                     child: Padding(
-                      padding: const EdgeInsets.all(24.0),
+                      padding: const EdgeInsets.all(24),
                       child: Text(
                         _selectedDate != null
                             ? 'За ${_formatShortDate(_selectedDate!)} записей не найдено'
                             : 'Записей в истории заданий пока нет',
-                        style: const TextStyle(color: Colors.black54, fontSize: 14),
+                        style: TextStyle(color: soft.textSecondary),
                       ),
                     ),
                   );
                 }
 
                 return ListView.separated(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                   itemCount: items.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
                     final item = items[index];
-                    final String status = item['status'] as String;
-                    final bool isCompleted = status == 'completed';
-                    final bool isPenalty = status == 'penalty';
-                    final bool isGoal = item['isGoal'] == true;
-                    final int points = item['points'] as int;
-                    final int finishedAt = item['finishedAt'] as int;
+                    final status = item['status'] as String;
+                    final isCompleted = status == 'completed';
+                    final isPenalty = status == 'penalty';
+                    final isGoal = item['isGoal'] == true;
+                    final points = item['points'] as int;
+                    final finishedAt = item['finishedAt'] as int;
 
-                    final String statusLabel = isCompleted
+                    final statusLabel = isCompleted
                         ? 'Выполнено'
                         : (isPenalty ? 'Штраф за пропуск' : 'Не выполнено');
-
-                    final String pointsLabel = points == 0
+                    final statusColor = isCompleted
+                        ? AppTheme.successColor
+                        : AppTheme.errorColor;
+                    final pointsLabel = points == 0
                         ? ''
-                        : (points > 0 ? '+$points Б' : '$points Б');
+                        : (points > 0 ? '+$points ★' : '$points ★');
 
-                    return Card(
-                      margin: EdgeInsets.zero,
-                      color: isPenalty
-                          ? Colors.red.shade50.withValues(alpha: 0.65)
-                          : Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: isPenalty
-                            ? BorderSide(color: Colors.red.shade200)
-                            : BorderSide.none,
-                      ),
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: isCompleted
-                              ? Colors.green.shade50
-                              : Colors.red.shade50,
-                          child: Icon(
+                    return SoftSurface(
+                      radius: 16,
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                      child: Row(
+                        children: [
+                          Icon(
                             isGoal
                                 ? Icons.emoji_events_rounded
                                 : (isCompleted
@@ -251,41 +223,46 @@ class _ChildTasksHistoryScreenState extends State<ChildTasksHistoryScreen> {
                                     : (isPenalty
                                         ? Icons.warning_amber_rounded
                                         : Icons.cancel_rounded)),
-                            color: isCompleted ? Colors.green : Colors.redAccent,
+                            color: statusColor,
                           ),
-                        ),
-                        title: Text(
-                          isGoal
-                              ? 'Цель: ${item['title']}'
-                              : item['title'] as String,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                        subtitle: Text(
-                          '$statusLabel • ${_formatDateTime(finishedAt)}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: isCompleted
-                                ? Colors.green.shade700
-                                : Colors.red.shade700,
-                          ),
-                        ),
-                        trailing: pointsLabel.isNotEmpty
-                            ? Text(
-                                pointsLabel,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                  color: isCompleted
-                                      ? Colors.blue.shade700
-                                      : (isPenalty
-                                          ? Colors.red.shade700
-                                          : Colors.black45),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isGoal
+                                      ? 'Цель: ${item['title']}'
+                                      : item['title'] as String,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: soft.textPrimary,
+                                  ),
                                 ),
-                              )
-                            : null,
+                                Text(
+                                  '$statusLabel • ${_formatDateTime(finishedAt)}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: soft.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (pointsLabel.isNotEmpty)
+                            Text(
+                              pointsLabel,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: isCompleted
+                                    ? soft.accent
+                                    : (isPenalty
+                                        ? AppTheme.errorColor
+                                        : soft.textSecondary),
+                              ),
+                            ),
+                        ],
                       ),
                     );
                   },

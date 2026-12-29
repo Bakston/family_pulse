@@ -1,7 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/app_theme.dart';
 import '../../core/services/app_control_service.dart';
 import 'folder_card_shell.dart';
+import 'soft_action_button.dart';
+import 'soft_form.dart';
+import 'soft_surface.dart';
 
 class ChildScreenTimeCard extends StatefulWidget {
   final String childName;
@@ -190,115 +194,62 @@ class _ChildScreenTimeCardState extends State<ChildScreenTimeCard> {
     BuildContext context,
     Map<String, dynamic> appItem,
   ) {
+    final soft = AppTheme.softOf(context);
     final launches = (appItem['launches'] as List?) ?? const [];
     final appName = appItem['appName'] as String;
     final category = appItem['category'] as String;
     final totalMins = appItem['minutes'] as int;
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => DraggableScrollableSheet(
-        initialChildSize: 0.55,
-        minChildSize: 0.35,
-        maxChildSize: 0.85,
-        expand: false,
-        builder: (context, scrollController) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  appName,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '$category • За сегодня: ${_formatDurationRu(totalMins)}',
-                  style: const TextStyle(fontSize: 12, color: Colors.black54),
-                ),
-                const Divider(height: 20),
-                Expanded(
-                  child: launches.isEmpty
-                      ? const Center(
-                          child: Text(
-                            'Тайминг запусков за сегодня пока не зафиксирован.\n'
-                            'Добавьте запись времени запуска при открытии приложения на устройстве ребёнка.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: Colors.black54,
-                              height: 1.4,
-                            ),
-                          ),
-                        )
-                      : ListView.separated(
-                          controller: scrollController,
-                          itemCount: launches.length,
-                          separatorBuilder: (_, _) => const Divider(height: 1),
-                          itemBuilder: (context, idx) {
-                            final launch = launches[idx];
-                            final start = launch['start'] as DateTime;
-                            final end = launch['end'] as DateTime?;
-                            final dur = launch['durationMinutes'] as int?;
-
-                            final timeLabel = end != null
-                                ? '${_formatClock(start)} — ${_formatClock(end)}'
-                                : 'Запуск в ${_formatClock(start)}';
-
-                            return ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(
-                                Icons.schedule_rounded,
-                                color: Colors.indigo.shade600,
-                                size: 20,
-                              ),
-                              title: Text(
-                                timeLabel,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 14.5,
-                                  color: Colors.black87,
-                                ),
-                              ),
-                              trailing: dur != null && dur > 0
-                                  ? Text(
-                                      _formatDurationRu(dur),
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 13,
-                                        color: Colors.blue.shade700,
-                                      ),
-                                    )
-                                  : null,
-                            );
-                          },
-                        ),
-                ),
-              ],
-            ),
+    showSoftSheet<void>(
+      context,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SoftSheetTitle(
+            appName,
+            subtitle: '$category • За сегодня: ${_formatDurationRu(totalMins)}',
           ),
-        ),
+          if (launches.isEmpty)
+            Text(
+              'Время запусков за сегодня пока не зафиксировано.',
+              style: TextStyle(fontSize: 13, color: soft.textSecondary),
+            ),
+          for (final launch in launches)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: SoftSurface(
+                radius: 16,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        launch['end'] != null
+                            ? '${_formatClock(launch['start'] as DateTime)} — ${_formatClock(launch['end'] as DateTime)}'
+                            : 'Запуск в ${_formatClock(launch['start'] as DateTime)}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: soft.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if ((launch['durationMinutes'] as int? ?? 0) > 0)
+                      Text(
+                        _formatDurationRu(launch['durationMinutes'] as int),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: soft.accent,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -344,122 +295,78 @@ class _ChildScreenTimeCardState extends State<ChildScreenTimeCard> {
       (a, b) => (b['minutes'] as int).compareTo(a['minutes'] as int),
     );
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => DraggableScrollableSheet(
-        initialChildSize: 0.65,
-        minChildSize: 0.4,
-        maxChildSize: 0.9,
-        expand: false,
-        builder: (context, scrollController) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Экранное время: ${widget.childName}',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Нажмите на приложение, чтобы посмотреть тайминг запусков за сегодня',
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
-                ),
-                const Divider(height: 20),
-                Expanded(
-                  child: appsList.isEmpty
-                      ? const Center(
-                          child: Text(
-                            'Сегодня приложения ещё не использовались',
-                            style: TextStyle(color: Colors.black54),
-                          ),
-                        )
-                      : ListView.separated(
-                          controller: scrollController,
-                          itemCount: appsList.length,
-                          separatorBuilder: (_, _) => const Divider(height: 1),
-                          itemBuilder: (context, idx) {
-                            final item = appsList[idx];
-                            final mins = item['minutes'] as int;
-                            final launches = item['launches'] as List;
+    final soft = AppTheme.softOf(context);
 
-                            return Material(
-                              type: MaterialType.transparency,
-                              child: InkWell(
-                                onTap: () => _openAppLaunchesSheet(context, item),
-                                child: ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(
-                                    item['appName'] as String,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 15,
-                                      color: Colors.black87,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    launches.isNotEmpty
-                                        ? '${item['category']} • Запусков: ${launches.length}'
-                                        : item['category'] as String,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.black54,
-                                    ),
-                                  ),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        _formatDurationRu(mins),
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 14,
-                                          color: Colors.blue.shade700,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      const Icon(
-                                        Icons.chevron_right_rounded,
-                                        size: 18,
-                                        color: Colors.black45,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                ),
-              ],
-            ),
+    showSoftSheet<void>(
+      context,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SoftSheetTitle(
+            'Экранное время: ${widget.childName}',
+            subtitle: 'Нажмите на приложение, чтобы увидеть запуски за сегодня',
           ),
-        ),
+          if (appsList.isEmpty)
+            Text(
+              'Сегодня приложения ещё не использовались',
+              style: TextStyle(color: soft.textSecondary),
+            ),
+          for (final item in appsList)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: SoftSurface(
+                radius: 16,
+                padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+                onTap: () => _openAppLaunchesSheet(
+                  context,
+                  Map<String, dynamic>.from(item as Map),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item['appName'] as String,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: soft.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            (item['launches'] as List).isNotEmpty
+                                ? '${item['category']} • Запусков: ${(item['launches'] as List).length}'
+                                : item['category'] as String,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: soft.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      _formatDurationRu(item['minutes'] as int),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: soft.accent,
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: soft.textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -604,33 +511,23 @@ class _ChildScreenTimeCardState extends State<ChildScreenTimeCard> {
     Map<String, int> catStats,
     int totalMins,
   ) {
+    final soft = AppTheme.softOf(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Экранное время сегодня',
-          style: Theme.of(context)
-              .textTheme
-              .titleLarge
-              ?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 12),
-        Container(
+        const SoftSheetTitle('Экранное время сегодня'),
+        SoftSurface(
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: const Color(0xFFFBF5EA),
-            borderRadius: BorderRadius.circular(20),
-          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
                 totalLabel,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 28,
-                  fontWeight: FontWeight.w700,
-                  color: _textPrimary,
+                  fontWeight: FontWeight.w800,
+                  color: soft.textPrimary,
                 ),
               ),
               for (var i = 0; i < categories.length; i++) ...[
@@ -642,9 +539,9 @@ class _ChildScreenTimeCardState extends State<ChildScreenTimeCard> {
                         categories[i]['title'].toString(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
-                          color: _textPrimary,
+                          color: soft.textPrimary,
                         ),
                       ),
                     ),
@@ -652,9 +549,9 @@ class _ChildScreenTimeCardState extends State<ChildScreenTimeCard> {
                       _formatDurationRu(
                         catStats[categories[i]['id'].toString()] ?? 0,
                       ),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: Colors.black54,
+                        color: soft.textSecondary,
                       ),
                     ),
                   ],
@@ -669,18 +566,19 @@ class _ChildScreenTimeCardState extends State<ChildScreenTimeCard> {
                             .clamp(0.0, 1.0)
                         : 0.0,
                     minHeight: 8,
-                    backgroundColor: _buttonBorder,
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      _paletteColors[i % _paletteColors.length],
-                    ),
+                    backgroundColor: soft.panelSurface,
+                    valueColor: AlwaysStoppedAnimation<Color>(soft.accent),
                   ),
                 ),
               ],
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        _buildNav(context, categories),
+        const SizedBox(height: 16),
+        SoftActionButton(
+          onPressed: () => _openDetailsSheet(context, categories),
+          child: const Text('Подробнее по приложениям'),
+        ),
       ],
     );
   }
@@ -704,9 +602,8 @@ class _ChildScreenTimeCardState extends State<ChildScreenTimeCard> {
             foregroundColor: _textPrimary,
           ),
         ),
-        if (!widget.flat) const SizedBox(height: 8),
-        if (!widget.flat)
-          OutlinedButton.icon(
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
           onPressed: widget.onConfigurePressed,
           icon: const Icon(Icons.phonelink_lock_rounded, size: 18),
           label: const Text('Настроить экранное время'),
