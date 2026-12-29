@@ -67,9 +67,6 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
   /// Общая высота панели телеметрии и сторона кнопок на карте.
   static const double _mapControlSize = 40;
 
-  /// Прозрачность фона кнопок и панели.
-  static const double _mapControlAlpha = 0.5;
-
   final GlobalKey<FamilyMapWidgetState> _mapKey =
       GlobalKey<FamilyMapWidgetState>();
 
@@ -325,7 +322,8 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: soft.surface.withValues(alpha: _mapControlAlpha),
+        color: soft.surface,
+        elevation: 2,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -373,8 +371,11 @@ class _ChildOverviewViewState extends State<ChildOverviewView> {
       height: _mapControlSize,
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: soft.surface.withValues(alpha: _mapControlAlpha),
+        color: soft.surface,
         borderRadius: BorderRadius.circular(14),
+        boxShadow: const [
+          BoxShadow(color: Color(0x33000000), blurRadius: 4, offset: Offset(0, 2)),
+        ],
       ),
       child: Row(
           children: [

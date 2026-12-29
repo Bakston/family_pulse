@@ -395,6 +395,8 @@ class _ChildProfileEditScreenState extends State<ChildProfileEditScreen> {
 
         return SoftSurface(
           radius: 20,
+          role: 'child',
+          gender: gender,
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Column(
             children: [
@@ -402,7 +404,7 @@ class _ChildProfileEditScreenState extends State<ChildProfileEditScreen> {
                 icon: Icons.star_rounded,
                 label: 'Звёзды',
                 value: loaded ? '$stars' : '…',
-                role: 'parent',
+                role: 'child',
                 gender: gender,
                 onTap: () {
                   if (!loaded) return;
@@ -419,7 +421,7 @@ class _ChildProfileEditScreenState extends State<ChildProfileEditScreen> {
                 icon: Icons.auto_awesome_rounded,
                 label: 'Искры',
                 value: loaded ? '$sparks' : '…',
-                role: 'parent',
+                role: 'child',
                 gender: gender,
                 onTap: () {
                   if (!loaded) return;
@@ -502,7 +504,7 @@ class _ChildProfileEditScreenState extends State<ChildProfileEditScreen> {
   @override
   Widget build(BuildContext context) {
     final gender = AppTheme.resolveGenderFromRole(_role);
-    final soft = AppTheme.softOf(context, role: 'parent', gender: gender);
+    final soft = AppTheme.softOf(context, role: 'child', gender: gender);
     final avatarBytes = _decodeAvatarBytes(_avatarHash);
     final displayName = _name.trim().isEmpty ? 'Ребёнок' : _name.trim();
     final displayBirthDate = _birthDate.trim().isEmpty
@@ -589,6 +591,8 @@ class _ChildProfileEditScreenState extends State<ChildProfileEditScreen> {
                               Expanded(
                                 child: SoftButton(
                                   radius: 16,
+                                  role: 'child',
+                                  gender: gender,
                                   onPressed: _isSaving
                                       ? null
                                       : () => Navigator.pop(context),
@@ -600,6 +604,8 @@ class _ChildProfileEditScreenState extends State<ChildProfileEditScreen> {
                                 child: SoftButton(
                                   filled: true,
                                   radius: 16,
+                                  role: 'child',
+                                  gender: gender,
                                   onPressed:
                                       _isSaving ? null : _saveChildProfile,
                                   child: Center(
@@ -683,12 +689,12 @@ class _IdentityPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final soft = AppTheme.softOf(context, role: 'parent', gender: gender);
+    final soft = AppTheme.softOf(context, role: 'child', gender: gender);
 
     return SoftSurface(
       radius: 20,
       padding: const EdgeInsets.all(12),
-      role: 'parent',
+      role: 'child',
       gender: gender,
       child: Row(
         children: [
@@ -699,7 +705,7 @@ class _IdentityPanel extends StatelessWidget {
                 SoftAvatarRing(
                   size: 60,
                   online: true,
-                  role: 'parent',
+                  role: 'child',
                   gender: gender,
                   child: avatarBytes != null
                       ? Image.memory(avatarBytes!, fit: BoxFit.cover)
@@ -832,7 +838,7 @@ class _SettingsPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final soft = AppTheme.softOf(context, role: 'parent', gender: gender);
+    final soft = AppTheme.softOf(context, role: 'child', gender: gender);
     final maskedPassword = password.isEmpty
         ? 'Не задан'
         : (obscurePassword ? '•' * password.length.clamp(4, 12) : password);
@@ -843,7 +849,7 @@ class _SettingsPanel extends StatelessWidget {
     return SoftSurface(
       radius: 20,
       padding: const EdgeInsets.symmetric(vertical: 2),
-      role: 'parent',
+      role: 'child',
       gender: gender,
       child: Column(
         children: [
@@ -851,7 +857,7 @@ class _SettingsPanel extends StatelessWidget {
             icon: Icons.badge_outlined,
             label: 'Имя',
             value: name.trim().isEmpty ? 'Указать' : name.trim(),
-            role: 'parent',
+            role: 'child',
             gender: gender,
             onTap: onNameTap,
           ),
@@ -880,7 +886,7 @@ class _SettingsPanel extends StatelessWidget {
                       child: SoftSurface(
                         radius: 12,
                         activeAccent: selected,
-                        role: 'parent',
+                        role: 'child',
                         gender: gender,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
@@ -907,7 +913,7 @@ class _SettingsPanel extends StatelessWidget {
             icon: Icons.calendar_today_rounded,
             label: 'Дата рождения',
             value: birthDate.trim().isEmpty ? 'Выбрать' : birthDate.trim(),
-            role: 'parent',
+            role: 'child',
             gender: gender,
             onTap: onBirthDateTap,
           ),
@@ -916,7 +922,7 @@ class _SettingsPanel extends StatelessWidget {
             icon: Icons.alternate_email_rounded,
             label: 'Логин',
             value: login.trim().isEmpty ? 'Не задан' : login.trim(),
-            role: 'parent',
+            role: 'child',
             gender: gender,
             onTap: onLoginTap,
           ),
@@ -925,7 +931,7 @@ class _SettingsPanel extends StatelessWidget {
             icon: Icons.lock_outline_rounded,
             label: 'Пароль',
             value: maskedPassword,
-            role: 'parent',
+            role: 'child',
             gender: gender,
             onTap: onPasswordTap,
             trailing: password.isEmpty
@@ -949,7 +955,7 @@ class _SettingsPanel extends StatelessWidget {
               icon: Icons.pin_rounded,
               label: 'ПИН-код',
               value: maskedPin,
-              role: 'parent',
+              role: 'child',
               gender: gender,
               onTap: onPinTap,
               trailing: pin.isEmpty
