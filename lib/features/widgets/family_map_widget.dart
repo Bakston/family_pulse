@@ -689,7 +689,6 @@ class _SheetMapFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final soft = AppTheme.softOf(context);
     return SoftSurface(
       radius: 20,
       padding: const EdgeInsets.all(4),
