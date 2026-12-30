@@ -17,7 +17,7 @@ import '../../core/services/privacy_consent_service.dart';
 import '../../features/auth/initial_session_wrapper.dart';
 import '../../features/chat/family_chat_screen.dart';
 import '../../features/widgets/about_app_sheet.dart';
-import '../../features/widgets/family_calendar_carousel.dart';
+import '../../features/widgets/family_events_section.dart';
 import '../../features/widgets/family_member_tile.dart';
 import '../../features/widgets/family_protection_card.dart';
 import '../../features/widgets/parent_bottom_bar.dart';
@@ -53,7 +53,6 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
   String _localBirthDate = '';
   String _localAvatarHash = '';
   String _activeChatListenerKey = '';
-  final DateTime _selectedCalendarDate = DateTime.now();
   bool _notificationsDisabledWarning = false;
   bool _didRunSilentUpdateCheck = false;
   bool _didRunPrivacyConsentCheck = false;
@@ -662,10 +661,13 @@ class _ParentPanelScreenState extends State<ParentPanelScreen>
                           ),
                           const SizedBox(height: 12),
                         ],
-                        FamilyCalendarCarousel(
-                          selectedDate: _selectedCalendarDate,
-                          interactive: false,
-                          events: const [],
+                        FamilyEventsSection(
+                          familyChatId: familyChatId,
+                          currentUid: _currentUid,
+                          linkedParentUid: linkedParentUid ?? '',
+                          myName: myName,
+                          myBirthDate: myBirthDate,
+                          children: Map.fromEntries(familyChildren),
                         ),
                         const SizedBox(height: 18),
                         Padding(

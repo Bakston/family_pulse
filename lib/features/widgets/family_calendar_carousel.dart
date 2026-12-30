@@ -20,31 +20,24 @@ class FamilyCalendarEvent {
 }
 
 class FamilyCalendarCarousel extends StatefulWidget {
-  final DateTime selectedDate;
-  final ValueChanged<DateTime>? onDateSelected;
-  final List<FamilyCalendarEvent> events;
+  /// События конкретного дня.
+  final List<FamilyCalendarEvent> Function(DateTime day) eventsFor;
+
+  /// Открыть события дня: нажатие на центральную дату или на панель.
+  final ValueChanged<DateTime> onOpenDay;
   final int daysBefore;
   final int daysAfter;
   final String role;
   final String gender;
 
-  /// Заглушка кликабельности: по умолчанию false, чтобы тапы не триггерили действия.
-  final bool interactive;
-
-  /// Заглушка панели событий над каруселью.
-  final String? eventsPlaceholderText;
-
   const FamilyCalendarCarousel({
     super.key,
-    required this.selectedDate,
-    this.onDateSelected,
-    this.events = const [],
+    required this.eventsFor,
+    required this.onOpenDay,
     this.daysBefore = 14,
     this.daysAfter = 21,
     this.role = 'parent',
     this.gender = 'boy',
-    this.interactive = false,
-    this.eventsPlaceholderText,
   });
 
   @override
@@ -176,12 +169,7 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
           duration: const Duration(milliseconds: 150),
           curve: Curves.easeOutCubic,
         )
-        .whenComplete(() {
-      _isSnapping = false;
-      if (mounted && widget.interactive) {
-        widget.onDateSelected?.call(_days[clamped]);
-      }
-    });
+        .whenComplete(() => _isSnapping = false);
   }
 
   void _scheduleMagneticSnap() {
@@ -202,14 +190,6 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
     });
   }
 
-  bool _isSameDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
-
-  List<FamilyCalendarEvent> _eventsForDay(DateTime day) {
-    if (widget.events.isEmpty) return const [];
-    return widget.events.where((e) => _isSameDay(e.date, day)).toList();
-  }
-
   String _formatShortDate(DateTime date) {
     final d = date.day.toString().padLeft(2, '0');
     final m = date.month.toString().padLeft(2, '0');
@@ -225,12 +205,11 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
     );
     final primary = soft.accent;
 
-    final activeDate = widget.interactive
-        ? widget.selectedDate
-        : _days[_centeredIndex.clamp(0, _days.length - 1)];
-
-    final placeholderText = widget.eventsPlaceholderText ??
-        'События на ${_formatShortDate(activeDate)}';
+    final activeDate = _days[_centeredIndex.clamp(0, _days.length - 1)];
+    final activeEvents = widget.eventsFor(activeDate);
+    final bannerText = activeEvents.isEmpty
+        ? 'События на ${_formatShortDate(activeDate)}'
+        : activeEvents.map((e) => e.title).join(', ');
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -243,6 +222,7 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
             role: widget.role,
             gender: widget.gender,
             margin: const EdgeInsets.only(bottom: 8),
+            onTap: () => widget.onOpenDay(activeDate),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Row(
               children: [
@@ -262,7 +242,7 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    placeholderText,
+                    bannerText,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -273,25 +253,19 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: primary.withValues(alpha: soft.isDark ? 0.24 : 0.18),
-                    borderRadius: AppTheme.pillRadius,
-                    border: Border.all(
-                      color: primary.withValues(alpha: 0.35),
-                    ),
-                  ),
-                  child: Text(
-                    'Скоро',
+                if (activeEvents.length > 1)
+                  Text(
+                    '${activeEvents.length}',
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: soft.isDark
-                          ? soft.textPrimary
-                          : const Color(0xFF1F6E5A),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: primary,
                     ),
                   ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: soft.textSecondary,
                 ),
               ],
             ),
@@ -343,7 +317,7 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
                         final day = _days[index];
                         final isToday = index == _todayIndex;
                         final isCentered = index == _centeredIndex;
-                        final dayEvents = _eventsForDay(day);
+                        final dayEvents = widget.eventsFor(day);
 
                         final size = _widthForIndex(index);
                         final highlightTile = isToday || isCentered;
@@ -359,9 +333,9 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
                           ),
                           child: Center(
                             child: GestureDetector(
-                              onTap: widget.interactive
-                                  ? () => _centerOnIndex(index, animate: true)
-                                  : null,
+                              onTap: () => isCentered
+                                  ? widget.onOpenDay(day)
+                                  : _centerOnIndex(index, animate: true),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 140),
                                 curve: Curves.easeOutCubic,
@@ -419,10 +393,8 @@ class _FamilyCalendarCarouselState extends State<FamilyCalendarCarousel> {
                                             MainAxisAlignment.center,
                                         children:
                                             dayEvents.take(3).map((ev) {
-                                          final dotColor = isToday
-                                              ? primary
-                                              : (ev.color ??
-                                                  AppTheme.warningColor);
+                                          final dotColor =
+                                              ev.color ?? AppTheme.warningColor;
                                           return Container(
                                             width: 4,
                                             height: 4,
