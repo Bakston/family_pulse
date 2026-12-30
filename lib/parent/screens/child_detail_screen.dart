@@ -7,11 +7,9 @@ import '../../core/models/child_companion.dart';
 import '../../core/services/app_control_service.dart';
 import '../../core/services/companion_service.dart';
 import '../../core/services/daily_tasks_service.dart';
-import '../../core/services/exchange_service.dart';
 import '../../features/widgets/child_device_stats_card.dart';
 import '../../features/widgets/child_goal_actions.dart';
 import '../../features/widgets/child_goal_card.dart';
-import '../../features/widgets/soft_form.dart';
 import '../../features/widgets/child_location_folder_card.dart';
 import '../../features/widgets/child_screen_time_card.dart';
 import '../../features/widgets/family_map_widget.dart';
@@ -19,6 +17,7 @@ import '../../features/widgets/parent_companion_card.dart';
 import '../../features/widgets/user_avatar_widget.dart';
 import 'child_apps_screen.dart';
 import 'child_overview_view.dart';
+import 'parent_exchange_sheet.dart';
 import 'child_profile_edit_screen.dart';
 import 'child_tasks_history_screen.dart';
 import 'child_tasks_management_screen.dart';
@@ -123,260 +122,24 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
 
   Future<void> _openCompanionExchangeSheet({
     required String currentChildName,
+    required String? companionLabel,
     required int currentStars,
+    required int sparkBalance,
     required int sparksPerStar,
     required bool exchangeEnabled,
     required Map<dynamic, dynamic> rawExchangeRequests,
-  }) async {
-    bool enabled = exchangeEnabled;
-    bool busy = false;
-    final stars = currentStars;
-    final rateController = TextEditingController(text: sparksPerStar.toString());
-
-    final pendingEntries = <MapEntry<String, Map<dynamic, dynamic>>>[];
-    rawExchangeRequests.forEach((key, val) {
-      if (val is Map) {
-        final map = Map<dynamic, dynamic>.from(val);
-        if ((map['status']?.toString() ?? 'pending') == 'pending') {
-          pendingEntries.add(MapEntry(key.toString(), map));
-        }
-      }
-    });
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            final parsedRate = int.tryParse(rateController.text.trim()) ?? 0;
-            final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-
-            Future<void> resolve(
-              MapEntry<String, Map<dynamic, dynamic>> entry,
-              bool approve,
-            ) async {
-              final messenger = ScaffoldMessenger.of(this.context);
-              final navigator = Navigator.of(sheetContext);
-              final requested = int.tryParse(
-                    entry.value['starsRequested']?.toString() ?? '0',
-                  ) ??
-                  0;
-              final expected = int.tryParse(
-                    entry.value['sparksExpected']?.toString() ?? '0',
-                  ) ??
-                  0;
-              setSheetState(() => busy = true);
-              String message;
-              try {
-                if (approve) {
-                  final error = await ExchangeService.approve(
-                    widget.childId,
-                    entry.key,
-                    stars: requested,
-                    sparks: expected,
-                  );
-                  message = error ?? 'Обмен выполнен';
-                } else {
-                  final done = await ExchangeService.reject(
-                    widget.childId,
-                    entry.key,
-                  );
-                  message = done ? 'Запрос отклонён' : 'Запрос уже обработан';
-                }
-              } catch (e) {
-                message = 'Не получилось: $e';
-              }
-              if (navigator.mounted && sheetContext.mounted) navigator.pop();
-              messenger.showSnackBar(SnackBar(content: Text(message)));
-            }
-
-            return SafeArea(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(20, 14, 20, bottomInset + 20),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: Colors.grey.shade400,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        'Звёзды ↔ Искры • $currentChildName',
-                        style: const TextStyle(
-                          fontFamily: AppTheme.fontFamily,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Баланс ребёнка: $stars ★',
-                        style: const TextStyle(
-                          fontFamily: AppTheme.fontFamily,
-                          fontSize: 13,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      SwitchListTile.adaptive(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text(
-                          'Разрешить запросы на обмен',
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontFamily,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        subtitle: const Text(
-                          'Ребёнок запрашивает обмен, вы подтверждаете курс и перевод',
-                        ),
-                        value: enabled,
-                        onChanged: (v) => setSheetState(() => enabled = v),
-                      ),
-                      const SizedBox(height: 8),
-                      const SoftLabel('Сколько искр давать за 1 звезду'),
-                      SoftField(
-                        controller: rateController,
-                        hint: '2',
-                        keyboardType: TextInputType.number,
-                        onChanged: (_) => setSheetState(() {}),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Пример: 10 ★ → ${ExchangeService.sparks(parsedRate > 0 ? parsedRate * 10 : 0)}',
-                        style: const TextStyle(
-                          fontFamily: AppTheme.fontFamily,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      FilledButton(
-                        onPressed: () {
-                          final rate = int.tryParse(rateController.text.trim());
-                          if (rate == null || rate <= 0) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Укажите положительное число Искр за 1 ★',
-                                ),
-                              ),
-                            );
-                            return;
-                          }
-                          final messenger = ScaffoldMessenger.of(this.context);
-                          final navigator = Navigator.of(sheetContext);
-                          ExchangeService.saveSettings(
-                            widget.childId,
-                            sparksPerStar: rate,
-                            enabled: enabled,
-                          ).then((_) {
-                            navigator.pop();
-                            messenger.showSnackBar(
-                              const SnackBar(content: Text('Курс сохранён')),
-                            );
-                          }).catchError((Object e) {
-                            messenger.showSnackBar(
-                              SnackBar(content: Text('Не сохранено: $e')),
-                            );
-                          });
-                        },
-                        child: const Text('Сохранить курс'),
-                      ),
-                      const SizedBox(height: 16),
-                      const Text(
-                        'Запросы на обмен от ребёнка',
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontFamily,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      if (pendingEntries.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 8),
-                          child: Text('Нет ожидающих подтверждения запросов'),
-                        )
-                      else
-                        ...pendingEntries.map((entry) {
-                          final data = entry.value;
-                          final requested = int.tryParse(
-                                data['starsRequested']?.toString() ?? '0',
-                              ) ??
-                              0;
-                          final sparks = int.tryParse(
-                                data['sparksExpected']?.toString() ?? '0',
-                              ) ??
-                              0;
-
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 10),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Запрос: $requested ★ → ${ExchangeService.sparks(sparks)}',
-                                    style: const TextStyle(
-                                      fontFamily: AppTheme.fontFamily,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: OutlinedButton(
-                                          onPressed: busy
-                                              ? null
-                                              : () => resolve(entry, false),
-                                          child: const Text('Отклонить'),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: FilledButton(
-                                          onPressed: busy
-                                              ? null
-                                              : () => resolve(entry, true),
-                                          child: const Text('Одобрить'),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+  }) {
+    return showParentExchangeSheet(
+      context,
+      childId: widget.childId,
+      childName: currentChildName,
+      companionLabel: companionLabel,
+      stars: currentStars,
+      sparkBalance: sparkBalance,
+      sparksPerStar: sparksPerStar,
+      exchangeEnabled: exchangeEnabled,
+      rawRequests: rawExchangeRequests,
     );
-
-    rateController.dispose();
   }
 
   String _resolveChildGender(Map<dynamic, dynamic> childData) {
@@ -566,6 +329,10 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
           );
         }
 
+        final companionLabel = companion == null
+            ? null
+            : '${companion.name} · уровень ${companion.level}';
+
         final Map<dynamic, dynamic> rawExchangeRequests =
             childData['exchangeRequests'] is Map
                 ? Map<dynamic, dynamic>.from(
@@ -693,7 +460,12 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                   badge: pendingExchangeCount,
                   onTap: () => _openCompanionExchangeSheet(
                     currentChildName: currentChildName,
+                    companionLabel: companionLabel,
                     currentStars: currentPoints,
+                    sparkBalance: int.tryParse(
+                          childData['sparks']?.toString() ?? '0',
+                        ) ??
+                        0,
                     sparksPerStar: sparksPerStar,
                     exchangeEnabled: exchangeEnabled,
                     rawExchangeRequests: rawExchangeRequests,
@@ -834,7 +606,12 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                   sparksPerStar: sparksPerStar,
                   onTap: () => _openCompanionExchangeSheet(
                     currentChildName: currentChildName,
+                    companionLabel: companionLabel,
                     currentStars: currentPoints,
+                    sparkBalance: int.tryParse(
+                          childData['sparks']?.toString() ?? '0',
+                        ) ??
+                        0,
                     sparksPerStar: sparksPerStar,
                     exchangeEnabled: exchangeEnabled,
                     rawExchangeRequests: rawExchangeRequests,
